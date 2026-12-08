@@ -103,7 +103,7 @@ export const Variacoes: React.FC<{ produtoId: number; onVoltar: () => void }> = 
           titulo="Atributos"
           direita={usados.length > 0 && <button type="button" onClick={gerar} className={BOTAO}><Wand2 className="w-3.5 h-3.5" /> Gerar combinações</button>}
         >
-          {!atributos.length && <p className="text-xs text-stone-500">Nenhum atributo cadastrado (Estoque › Atributos). Sem eles, inclua as variações uma a uma, pelo nome.</p>}
+          {!atributos.length && <p className="text-xs text-stone-500">Nenhum atributo cadastrado (Cadastros › Atributos). Sem eles, inclua as variações uma a uma, pelo nome.</p>}
           <div className="space-y-3">
             {atributos.map((a) => {
               const ligado = marcados.includes(a.id);

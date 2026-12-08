@@ -92,7 +92,7 @@ async function preCadastro(b: any, grupo: number) {
   const [paf]: any = await pool
     .query('SELECT 1 FROM sys_empresas WHERE grupo_id = ? AND paf_uf IS NOT NULL LIMIT 1', [grupo])
     .catch((e: any) => (e?.code === 'ER_BAD_FIELD_ERROR' ? [[1]] : Promise.reject(e)));
-  if (paf.length) falha('Grupo com PAF-NFC-e: o produto precisa do cadastro completo (tributação, preço, IAT/IPPT). Cadastre em Estoque › Produtos e depois ligue o item a ele.');
+  if (paf.length) falha('Grupo com PAF-NFC-e: o produto precisa do cadastro completo (tributação, preço, IAT/IPPT). Cadastre em Cadastros › Produtos e depois ligue o item a ele.');
   const dig = (v: unknown) => String(v ?? '').replace(/\D/g, '');
   const sku = String(b?.sku ?? '').trim();
   const nome = String(b?.nome ?? '').trim();

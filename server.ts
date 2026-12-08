@@ -24,7 +24,7 @@ async function main() {
   }
 
   const porta = Number(process.env.PORT) || 3000;
-  servidor.listen(porta, '0.0.0.0', () => console.log(`erp-all-in-one em http://localhost:${porta}`));
+  servidor.listen(porta, '0.0.0.0', () => console.log(`erp-lite em http://localhost:${porta}`));
 
 }
 

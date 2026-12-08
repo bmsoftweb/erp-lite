@@ -1,4 +1,4 @@
-# BM-ERP Lite (erp-all-in-one)
+# BM-ERP Lite (erp-lite)
 
 @../../_claude/web.md
 

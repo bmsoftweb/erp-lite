@@ -14,6 +14,7 @@ import { DadosFiscaisProduto } from '@/components/DadosFiscaisProduto';
 import { EstoqueProduto } from '@/components/EstoqueProduto';
 import { ImagensProduto } from '@/components/ImagensProduto';
 import { api, moeda, qtd } from '@/lib/api';
+import { arvoreCategorias, nomeRecuado } from '@/lib/categorias';
 import { useGrupoPaf } from '@/lib/paf';
 import { Variacoes } from './Variacoes';
 
@@ -47,7 +48,7 @@ interface Produto {
   imagem_principal?: string | null;
 }
 type Form = Record<string, any> & { id?: number; tipo_produto: string };
-interface Opcao { id: number; nome: string; sigla?: string }
+interface Opcao { id: number; nome: string; sigla?: string; categoria_pai?: number | null }
 interface Apoio { categorias: Opcao[]; marcas: Opcao[]; unidades: Opcao[]; grupos: { id: number; descricao: string }[] }
 type Tela = { qual: 'variacoes' | 'fiscal' | 'estoque' | 'imagens'; produto: Pick<Produto, 'id' | 'nome' | 'sku'> };
 
@@ -81,7 +82,7 @@ export default function ProdutosPage() {
         api<Apoio['grupos']>('/api/fiscal?tipo=grupos'),
       ]);
       setLinhas(produtos);
-      setApoio({ categorias, marcas, unidades, grupos });
+      setApoio({ categorias: arvoreCategorias(categorias).map((c) => ({ id: c.id, nome: nomeRecuado(c) })), marcas, unidades, grupos });
     } catch (e) {
       setErro((e as Error).message);
     } finally {

@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.1 — 2026-12-07
+
+- Categorias: o grid mostra categorias, subcategorias e os níveis abaixo em árvore, com seta para abrir e recolher, como no erp-estoque. As listas de escolha da categoria (no próprio cadastro e no produto) aparecem com recuo por nível.
+- Menu: Produtos e Atributos passam de Estoque para Cadastros.
+- Projeto renomeado de erp-all-in-one para erp-lite.
+
 ## 0.1.0 — 2026-12-07
 
 - Primeira versão do BM-ERP Lite: Vendas, Compras, Estoque e Financeiro num sistema só, no mesmo banco do ERP modular (Pro).

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bookmark, Pencil, Ruler, Tags, Trash2 } from 'lucide-react';
+import { Bookmark, ChevronDown, ChevronRight, Pencil, Ruler, Tags, Trash2 } from 'lucide-react';
 import { Abas } from '@/components/Abas';
 import { useRefreshDaTela } from '@/components/LayoutApp';
 import { ListaCrm, type ColunaLista } from '@/components/ListaCrm';
@@ -8,6 +8,7 @@ import { BotaoAcao } from '@/components/MenuAcoes';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { AvisoErro } from '@/components/AvisoErro';
 import { api } from '@/lib/api';
+import { arvoreCategorias, nomeRecuado, type NaArvore } from '@/lib/categorias';
 
 /** Categorias, marcas e unidades dos produtos: um cadastro simples por aba */
 
@@ -31,6 +32,8 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
   const [salvando, setSalvando] = useState(false);
   const [excluir, setExcluir] = useState<Registro | null>(null);
   const [erro, setErro] = useState('');
+  /** Categorias com as subcategorias à mostra */
+  const [abertas, setAbertas] = useState<Set<number>>(new Set());
 
   const carregar = useCallback(async () => {
     try {
@@ -45,8 +48,35 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
   useRefreshDaTela(carregar);
 
   const muda = (p: Partial<Registro>) => setForm((f) => f && { ...f, ...p });
-  const abrir = (r: Registro) => (setErro(''), setForm({ ...r }));
-  const nomeDe = (id?: number | null) => linhas.find((l) => l.id === id)?.nome ?? '';
+  // Pai já excluído não está nas opções: abre como "Nenhuma", que é o que o grid mostra
+  const abrir = (r: Registro) => (setErro(''), setForm({ ...r, categoria_pai: linhas.some((l) => l.id === r.categoria_pai) ? r.categoria_pai : null }));
+  const emArvore = rota === 'categorias';
+  const arvore = emArvore ? arvoreCategorias(linhas) : [];
+
+  const alternar = (id: number) =>
+    setAbertas((a) => {
+      const n = new Set(a);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+
+  /** Nome com o recuo do nível, a seta que abre as subcategorias e quantas são */
+  const celulaArvore = (r: NaArvore<Registro>) => {
+    const aberta = abertas.has(r.id!);
+    return (
+      <div className="flex items-center gap-2" style={{ paddingLeft: r.caminho.length * 28 }}>
+        {r.filhas ? (
+          <button type="button" aria-expanded={aberta} title={aberta ? 'Recolher' : 'Mostrar as subcategorias'} onClick={(e) => (e.stopPropagation(), alternar(r.id!))} onDoubleClick={(e) => e.stopPropagation()} className="p-0.5 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 rounded cursor-pointer">
+            {aberta ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          </button>
+        ) : (
+          <div className="w-[18px]" />
+        )}
+        <span className={r.caminho.length ? 'text-stone-500 dark:text-stone-400' : 'font-semibold'}>{r.nome}</span>
+        {r.filhas > 0 && !aberta && <span className="px-1.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 text-[9px] font-bold">{r.filhas}</span>}
+      </div>
+    );
+  };
 
   const salvar = async () => {
     if (!form) return;
@@ -54,6 +84,9 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
     setErro('');
     try {
       await api(form.id ? `/api/${rota}/${form.id}` : `/api/${rota}`, form.id ? 'PUT' : 'POST', form);
+      // A subcategoria gravada fica à mostra
+      const pai = arvore.find((c) => c.id === form.categoria_pai);
+      if (pai) setAbertas((a) => new Set([...a, ...pai.caminho, pai.id!]));
       setForm(null);
       await carregar();
     } catch (e) {
@@ -65,13 +98,8 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
 
   const colunas: ColunaLista<Registro>[] = [
     ...(rota === 'unidades' ? [{ key: 'sigla', label: 'Sigla', largura: 80 }] : []),
-    { key: 'nome', label: 'Nome', largura: 260 },
-    ...(rota === 'categorias'
-      ? [
-          { key: 'categoria_pai', label: 'Dentro de', largura: 200, render: (r: Registro) => nomeDe(r.categoria_pai) },
-          { key: 'descricao', label: 'Descrição', largura: 300 },
-        ]
-      : []),
+    { key: 'nome', label: 'Nome', largura: emArvore ? 360 : 260, ...(emArvore && { render: (r: Registro) => celulaArvore(r as NaArvore<Registro>) }) },
+    ...(emArvore ? [{ key: 'descricao', label: 'Descrição', largura: 300 }] : []),
     ...(rota === 'unidades' ? [{ key: 'tipo', label: 'Tipo', largura: 120, render: (r: Registro) => TIPOS[r.tipo ?? ''] ?? r.tipo }] : []),
   ];
 
@@ -94,15 +122,15 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
               </select>
             </Campo>
           )}
-          {rota === 'categorias' && (
-            <Campo rotulo="Dentro de" dica="Para uma subcategoria, escolha a principal">
+          {emArvore && (
+            <Campo rotulo="Dentro de" dica="Para uma subcategoria, escolha a categoria que a contém, em qualquer nível">
               <select value={form.categoria_pai ?? ''} onChange={(e) => muda({ categoria_pai: Number(e.target.value) || null })} className={INPUT_CLASS}>
                 <option value="">Nenhuma</option>
-                {linhas.filter((l) => l.id !== form.id).map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                {arvore.filter((c) => c.id !== form.id && !c.caminho.includes(form.id ?? 0)).map((c) => <option key={c.id} value={c.id}>{nomeRecuado(c)}</option>)}
               </select>
             </Campo>
           )}
-          {rota === 'categorias' && (
+          {emArvore && (
             <Campo rotulo="Descrição" span={4}>
               <textarea rows={2} maxLength={1000} value={form.descricao ?? ''} onChange={(e) => muda({ descricao: e.target.value })} className={INPUT_CLASS} />
             </Campo>
@@ -112,7 +140,10 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
         <ListaCrm
           className="flex-1"
           id={rota}
-          linhas={linhas}
+          linhas={emArvore ? arvore.filter((c) => c.caminho.every((id) => abertas.has(id))) : linhas}
+          ordenavel={!emArvore}
+          buscar={!emArvore}
+          paginar={!emArvore}
           carregando={carregando}
           chave={(r) => r.id!}
           onNovo={() => abrir({ ...aba.novo })}

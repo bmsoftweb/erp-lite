@@ -181,7 +181,7 @@ export const AJUSTES = {
 `],
   ],
   'server/produtosFornecedores.ts': [
-    ['Cadastre no BM-Estoque e depois', 'Cadastre em Estoque › Produtos e depois'],
+    ['Cadastre no BM-Estoque e depois', 'Cadastre em Cadastros › Produtos e depois'],
     ['pr.controla_lote, pr.pre_cadastro,', 'pr.controla_lote, (pr.pre_cadastro = 1 AND pr.grupo_tributario_id IS NULL) AS pre_cadastro,'],
   ],
   'server/xmls.ts': [

@@ -34,9 +34,7 @@ export const MENU: { titulo: string; admin?: boolean; itens: ItemMenu[] }[] = [
   {
     titulo: 'Estoque',
     itens: [
-      { name: 'Produtos', subtitulo: 'Produtos e serviços, com variações de cor e tamanho', icon: Package, href: '/produtos' },
       { name: 'Movimento', subtitulo: 'Entradas, saídas, ajustes e perdas', icon: ArrowLeftRight, href: '/movimento' },
-      { name: 'Atributos', subtitulo: 'Cor, tamanho e outras características das variações', icon: SlidersHorizontal, href: '/atributos' },
     ],
   },
   {
@@ -53,9 +51,11 @@ export const MENU: { titulo: string; admin?: boolean; itens: ItemMenu[] }[] = [
     titulo: 'Cadastros',
     itens: [
       { name: 'Pessoas', subtitulo: 'Clientes, fornecedores e transportadoras', icon: Contact, href: '/pessoas' },
+      { name: 'Produtos', subtitulo: 'Produtos e serviços, com variações de cor e tamanho', icon: Package, href: '/produtos' },
       { name: 'Vendedores', subtitulo: 'Quem vende', icon: Users, href: '/vendedores' },
       { name: 'Planos de pagamento', subtitulo: 'Parcelas e intervalos', icon: CalendarClock, href: '/planos' },
       { name: 'Categorias e marcas', subtitulo: 'Categorias, marcas e unidades dos produtos', icon: Tags, href: '/categorias' },
+      { name: 'Atributos', subtitulo: 'Cor, tamanho e outras características das variações', icon: SlidersHorizontal, href: '/atributos' },
       { name: 'Contas e formas', subtitulo: 'Contas financeiras, formas de pagamento e parâmetros do financeiro', icon: Landmark, href: '/contas', admin: true },
       { name: 'Plano de contas', subtitulo: 'Classificação das receitas e despesas', icon: ListTree, href: '/plano-contas', admin: true },
     ],
