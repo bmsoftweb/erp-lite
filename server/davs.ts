@@ -219,7 +219,7 @@ export async function lerDav(c: PoolConnection, b: any, empresa: number, troco =
  */
 export async function logItens(c: PoolConnection, davId: number, enviados: any[], linhas: any[], usuario: number | null, gravarLog = true) {
   const [antigos]: any = await c.query(
-    `SELECT id, item, produto_id, descricao, unidade, quantidade, preco_unitario, valor_desconto,
+    `SELECT id, item, produto_id, variante_id, descricao, unidade, quantidade, preco_unitario, valor_desconto,
             DATE_FORMAT(incluido_em, '%Y-%m-%d %H:%i:%s') AS incluido_em
        FROM ven_dav_itens WHERE dav_id = ? AND cancelado = 0`,
     [davId],
@@ -235,7 +235,7 @@ export async function logItens(c: PoolConnection, davId: number, enviados: any[]
     const a = porId.get(Number(enviados[n]?.id));
     if (!a) return incluir(l);
     porId.delete(a.id);
-    if (a.produto_id !== l.produto_id) return reg('E', a), incluir(l);
+    if (a.produto_id !== l.produto_id || (a.variante_id ?? null) !== l.variante_id) return reg('E', a), incluir(l);
     Object.assign(l, { id: a.id, item: a.item, incluido_em: a.incluido_em });
     if (Number(a.quantidade) !== l.quantidade || Number(a.preco_unitario) !== l.preco_unitario || Number(a.valor_desconto) !== l.valor_desconto) reg('A', a);
   });

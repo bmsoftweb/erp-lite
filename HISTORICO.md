@@ -2,6 +2,13 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.3 — 2026-12-07
+
+- PAF-NFC-e de SC (Atos DIAT 54 e 56/2026), sem mesas, combustível e Requisições Externas: MENU FISCAL no rodapé de todas as telas, para qualquer usuário, com Identificação do PAF, Registros do PAF (estoque total ou parcial), Controle dos DAV e Exportação de XML. Login e impressão de orçamento e pedido mostram o aviso de menu inacessível.
+- Cada variação é uma mercadoria nos arquivos do PAF, com código, preço e estoque próprios. Sem código de barras, o código dela passa a ter só números (9 + id com 10 dígitos), o mesmo na nota, no orçamento, no pedido e nos arquivos.
+- Trocar a variação de um item do orçamento ou pedido cancela o item e inclui outro, com registro no log do PAF.
+- NFC-e automática dos orçamentos e pedidos com mais de 180 dias nos grupos do Lite. Na Vercel, precisa da variável CRON_SECRET.
+
 ## 0.1.2 — 2026-12-07
 
 - Categoria do produto e "Dentro de" do cadastro de categorias: o campo mostra o caminho inteiro da escolhida (Bebidas / Refrigerantes) e ficou com o dobro da largura. A lista aberta continua com recuo por nível.

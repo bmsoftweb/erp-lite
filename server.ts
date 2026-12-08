@@ -3,6 +3,7 @@ import express from 'express';
 import http from 'node:http';
 import path from 'node:path';
 import { createApp } from './server/app.js';
+import { agendarDav180 } from './server/dav180.js';
 
 /**
  * Servidor local: a API (server/app.ts) e, por cima, o Vite (desenvolvimento) ou a pasta dist (produção).
@@ -25,7 +26,8 @@ async function main() {
 
   const porta = Number(process.env.PORT) || 3000;
   servidor.listen(porta, '0.0.0.0', () => console.log(`erp-lite em http://localhost:${porta}`));
-
+  // Só instalado: o banco de desenvolvimento é o dos clientes, e esta rotina emite nota. Na Vercel é o cron do vercel.json
+  if (process.env.NODE_ENV === 'production') agendarDav180();
 }
 
 main().catch((e) => {

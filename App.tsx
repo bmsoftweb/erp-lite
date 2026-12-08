@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { Construction } from 'lucide-react';
 import { LayoutApp } from '@/components/LayoutApp';
+import { MenuFiscalInacessivel } from '@/components/MenuFiscal';
 import { MENU } from '@/lib/menu';
 import Login from './app/page';
 import Painel from './app/painel/page';
@@ -37,8 +38,8 @@ const EmConstrucao: React.FC<{ fase: number }> = ({ fase }) => (
 /** Uma rota por tela; as do menu que ainda não existem (fase) mostram o aviso */
 export const App: React.FC = () => (
   <Routes>
-    <Route path="/" element={<Login />} />
-    <Route path="/imprimir-dav/:id" element={<ImprimirDav />} />
+    <Route path="/" element={<><Login /><MenuFiscalInacessivel /></>} />
+    <Route path="/imprimir-dav/:id" element={<><ImprimirDav /><MenuFiscalInacessivel /></>} />
     <Route element={<LayoutApp />}>
       <Route path="/painel" element={<Painel />} />
       <Route path="/empresa" element={<Empresa />} />

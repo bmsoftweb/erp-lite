@@ -14,7 +14,7 @@ import { antesDeEmitir } from './vendaLite.js';
 import { baixarEstoque } from './estoqueVenda.js';
 import { acertarNotasCanceladas, acertarVendaCancelada } from './vendas.js';
 import { gerarTitulo, podeCancelarTitulo } from './financ.js';
-import { GTIN_ITEM } from './variacaoVenda.js';
+import { codigoItem, GTIN_ITEM } from './variacaoVenda.js';
 
 /**
  * Emissão da nota da venda pelos concentradores do emissor de NF-e (NF-e/NFC-e) e do emissor de NFS-e (NFS-e).
@@ -264,7 +264,7 @@ export async function montarNFe(d: Awaited<ReturnType<typeof carregar>>, emit: a
     if (!cfop) falha(`${rot}: sem CFOP ${interestadual ? 'interestadual' : 'estadual'} na natureza nem no grupo tributário.`);
     const gtin = digitos(i.codigo_barras);
     return {
-      codigo: gtin || [i.produto_id, i.variante_id].filter(Boolean).join('-'), // cProd = EAN do cadastro ou o id (o mesmo do PDV)
+      codigo: gtin || codigoItem(i.produto_id, i.variante_id), // cProd = EAN do cadastro ou o id (o mesmo do PDV)
       ean: gtinPublico(gtin) ?? 'SEM GTIN', // código interno ou inválido vai só no cProd (Requisito VII, § 3º)
       descricao: i.descricao, // xProd = descrição gravada no item, que veio da Tabela de Mercadorias (Requisito VIII)
       ncm: digitos(i.ncm),

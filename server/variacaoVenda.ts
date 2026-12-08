@@ -10,8 +10,28 @@ import { CATALOGOS, type Catalogo } from './pesquisaCatalogo.js';
 const gtin = (item: string) => `IF(${item}.variante_id IS NULL, p.codigo_barras, (SELECT vg.codigo_barras FROM cad_produtos_variantes vg WHERE vg.id = ${item}.variante_id))`;
 /** Código de barras do item da nota: o da variação; sem ele vai "SEM GTIN", nunca o do produto pai */
 export const GTIN_ITEM = gtin('vi');
-/** Código impresso no orçamento e no pedido, o mesmo da nota: código de barras ou id do produto (com o da variação) */
-export const CODIGO_ITEM = `COALESCE(NULLIF(REGEXP_REPLACE(COALESCE(${gtin('i')}, ''), '[^0-9]', ''), ''), CONCAT_WS('-', p.id, i.variante_id))`;
+
+/**
+ * Código da mercadoria sem código de barras: o id do produto ou, na variação, 9 + o id dela com 10 dígitos. É o mesmo na nota
+ * (cProd), no orçamento, no pedido e nos arquivos do PAF-NFC-e, que só aceitam até 14 dígitos (nenhum GTIN tem 11, não se confundem)
+ */
+export const codigoItem = (produto: unknown, variante: unknown) => (variante ? `9${String(variante).padStart(10, '0')}` : String(produto));
+const codigoSql = (barras: string, variante: string) =>
+  `COALESCE(NULLIF(REGEXP_REPLACE(COALESCE(${barras}, ''), '[^0-9]', ''), ''), IF(${variante} IS NULL, p.id, CONCAT('9', LPAD(${variante}, 10, '0'))))`;
+/** O do item (i) do orçamento ou pedido */
+export const CODIGO_ITEM = codigoSql(gtin('i'), 'i.variante_id');
+/** O da linha (p) de mercadorias() */
+export const CODIGO_MERCADORIA = codigoSql('p.codigo_barras', 'p.variante_id');
+
+/** Tabela de Mercadorias do PAF-NFC-e no lugar do cad_produtos: os produtos e cada variação deles, inativos inclusive */
+export const mercadorias = (grupo: number) => {
+  const resto = 'pr.ncm, pr.cest, pr.iat, pr.ippt, pr.unidade_id, pr.grupo_tributario_id, pr.grupo_id';
+  const doGrupo = `pr.grupo_id = ${Number(grupo)}`;
+  return `(SELECT pr.id, NULL AS variante_id, pr.codigo_barras, pr.nome, pr.preco_venda, ${resto} FROM cad_produtos pr WHERE ${doGrupo}
+        UNION ALL
+        SELECT pr.id, vr.id, vr.codigo_barras, CONCAT_WS(' - ', pr.nome, NULLIF(vr.nome_adicional, '')), COALESCE(vr.preco_venda, pr.preco_venda), ${resto}
+          FROM cad_produtos_variantes vr JOIN cad_produtos pr ON pr.id = vr.produto_id WHERE ${doGrupo})`;
+};
 
 export const nomeComVariacao = (produto: unknown, variacao?: string | null) => [produto, variacao].map((x) => String(x ?? '').trim()).filter(Boolean).join(' - ');
 

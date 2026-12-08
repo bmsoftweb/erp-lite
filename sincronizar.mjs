@@ -44,7 +44,7 @@ const LISTA = {
   'erp-vendas': [
     ...['documento', 'modelo', 'naturezasPadrao', 'parcelas', 'totais'].map((l) => `lib/${l}.ts`),
     // requisicoes: só o que a nota usa; a rota (pedidos do CRM e do B2B) é do Pro e não é montada
-    ...['apoio', 'davs', 'intermediadores', 'naturezas', 'notas', 'pessoas', 'planos', 'requisicoes', 'vendas', 'vendedores'].map((s) => `server/${s}.ts`),
+    ...['apoio', 'dav180', 'davs', 'intermediadores', 'naturezas', 'notas', 'pessoas', 'planos', 'requisicoes', 'vendas', 'vendedores'].map((s) => `server/${s}.ts`),
     // O nome estoque.ts já é o do erp-estoque
     ['server/estoque.ts', 'server/estoqueVenda.ts'],
     'app/davs/ImprimirDav.tsx',
@@ -63,6 +63,8 @@ const LISTA = {
     ['server/estoque.ts', 'server/estoqueEntrada.ts'],
     'app/entradas/page.tsx',
   ],
+  // Menu Fiscal do PAF-NFC-e, sem as mesas (a tela é daqui: components/MenuFiscal.tsx)
+  'erp-pdv': ['lib/dataHora.ts', 'server/menuFiscal.ts'],
   'erp-master': ['server/certificado.ts', ['src/utils/listas.ts', 'lib/listas.ts'], ['src/utils/cnpj.ts', 'lib/cnpj.ts']],
 };
 

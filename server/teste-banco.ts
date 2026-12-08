@@ -15,6 +15,9 @@ import http from 'node:http';
 import bcrypt from 'bcryptjs';
 import { somarDias } from './datas.js';
 import { masterPool as db, transacao } from './db.js';
+import { dataHoraSql } from '../lib/dataHora.js';
+import { arquivoI } from './menuFiscal.js';
+import { codigoItem } from './variacaoVenda.js';
 
 const EMPRESA = 0;
 const porta = Number(process.argv[2]) || 3000;
@@ -127,7 +130,7 @@ function emissor() {
       const numero = Number(b.referencia.split('-')[1]);
       // Posição 35 da chave: tpEmis (9 = contingência offline)
       const chave = `42${'0'.repeat(32)}${resposta === 'contingencia' ? 9 : 1}${String(numero).padStart(9, '0')}`;
-      const nota = { chave, modelo: String(b.documento.ide.modelo), serie: SERIE, numero, situacao: resposta, ambiente: 2, protocolo: resposta === 'autorizada' ? '1' : null };
+      const nota = { chave, modelo: String(b.documento.ide.modelo), serie: SERIE, numero, situacao: resposta, ambiente: 2, data_emissao: dataHoraSql(), valor_total: 90, protocolo: resposta === 'autorizada' ? '1' : null };
       const [r]: any = await db.query('UPDATE nfe_documentos SET ? WHERE empresa_id = ? AND serie = ? AND referencia = ?', [nota, EMPRESA, SERIE, b.referencia]);
       if (!r.affectedRows) await db.query('INSERT INTO nfe_documentos SET ?', [{ ...nota, empresa_id: EMPRESA, referencia: b.referencia }]);
       return devolver({ situacao: resposta, numero, chave });
@@ -140,6 +143,7 @@ function emissor() {
       await db.query("UPDATE nfe_documentos SET situacao = 'cancelada' WHERE empresa_id = ? AND serie = ? AND chave = ?", [EMPRESA, SERIE, b.chave]);
       return devolver({ sucesso: true, cStat: 135, xMotivo: 'Evento registrado' });
     }
+    if (req.url === '/api/assinar-menu-fiscal') return devolver({ xml: b.xml });
     res.statusCode = 404;
     devolver({ error: 'não existe' });
   });
@@ -476,7 +480,7 @@ async function vendas(n: Navegador) {
   const lido = await n.ok('GET', `/davs/${orc.id}`);
   assert.deepEqual([Number(lido.valor_total), lido.itens.map((i: any) => [i.descricao, i.variante_id])], [155, [['LITE TESTE camisa - Azul', azul.id], ['LITE TESTE camisa - Preto', preto.id]]]);
   const impresso = await n.ok('GET', `/davs/${orc.id}/impressao`);
-  assert.deepEqual(impresso.itens.map((i: any) => i.codigo), ['7891000315507', `${prod.id}-${preto.id}`]);
+  assert.deepEqual(impresso.itens.map((i: any) => i.codigo), ['7891000315507', codigoItem(prod.id, preto.id)]);
 
   // Aprovar → pedido → faturar todo o saldo
   const ped = await n.ok('POST', `/davs/${orc.id}/aprovar`);
@@ -531,7 +535,7 @@ async function vendas(n: Navegador) {
     await n.recusa(409, 'POST', `/vendas/${v2.id}/emitir`);
     const { documento, referencia } = e.recebidos.at(-1);
     assert.equal(referencia, `VENDA-${v2.id}`);
-    assert.deepEqual(documento.itens.map((i: any) => [i.codigo, i.ean, i.descricao, i.cfop, i.quantidade]), [['7891000315507', '7891000315507', 'LITE TESTE camisa - Azul', '5102', 2], [`${prod.id}-${preto.id}`, 'SEM GTIN', 'LITE TESTE camisa - Preto', '5102', 1]]);
+    assert.deepEqual(documento.itens.map((i: any) => [i.codigo, i.ean, i.descricao, i.cfop, i.quantidade]), [['7891000315507', '7891000315507', 'LITE TESTE camisa - Azul', '5102', 2], [codigoItem(prod.id, preto.id), 'SEM GTIN', 'LITE TESTE camisa - Preto', '5102', 1]]);
     assert.equal(await situacao(), 'faturada');
     assert.deepEqual([await saldo(azul.id), await saldo(preto.id)], [8, -1], 'a baixa é da variação');
     const titulo = async () => ((await db.query('SELECT id, status, valor_total FROM fin_receber_titulos WHERE empresa_id = ? AND venda_id = ?', [EMPRESA, v2.id])) as any)[0];
@@ -607,6 +611,57 @@ async function vendas(n: Navegador) {
     const pc = await n.ok('POST', '/davs', { ...balcao(pf.id), tipo: 'pedido' });
     const c3 = await ler((await n.ok('POST', `/pedidos/${pc.id}/faturar`)).id);
     assert.deepEqual([c3.natureza_id, Number(c3.valor_total)], [cupom.id, 90]);
+
+    if (!paf) return void (await n.recusa(403, 'GET', '/menu-fiscal/identificacao'));
+    // PAF-NFC-e: a variação é a mercadoria nos arquivos do Menu Fiscal. No pedido, trocar a Azul pela Preta cancela um item e inclui outro
+    const codPreto = codigoItem(prod.id, preto.id);
+    assert.match(codPreto, /^9\d{10}$/);
+    const troca = await n.ok('POST', '/davs', { ...balcao(pf.id), tipo: 'pedido' });
+    const dt = await n.ok('GET', `/davs/${troca.id}`);
+    await n.ok('PUT', `/davs/${troca.id}`, { ...balcao(pf.id), tipo: 'pedido', itens: [{ ...item(preto, 2, 50, 10), id: dt.itens[0].id }] });
+    const menu = async (caminho: string, corpo: unknown) => {
+      const r = await fetch(`http://localhost:${porta}/api/menu-fiscal/${caminho}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: n.cookie }, body: JSON.stringify(corpo) });
+      const xml = await r.text();
+      assert.equal(r.status, 200, xml);
+      const [, nro, conteudo] = /nroArquivo="(\w+)"[^>]*><!\[CDATA\[(.*?)\]\]>/.exec(xml)!;
+      return { nro, linhas: nro === '0' ? [conteudo] : Buffer.from(conteudo, 'base64').toString('latin1').split('\r\n') };
+    };
+    const dav = await menu('controle-dav', { inicio: hoje, fim: hoje, situacao: 'todos' });
+    const doDav = (reg: string) => dav.linhas.filter((l) => l.startsWith(reg + String(dt.numero).padStart(10, '0')));
+    assert.equal(dav.nro, 'III');
+    // D5: código nas posições 27 a 40, cancelado no campo 18 (antes das 2 casas decimais); D6: código em 30 a 43, tipo no fim
+    assert.deepEqual(doDav('D5').map((l) => [l.slice(26, 40).trim(), l.at(-3)]), [['7891000315507', 'S'], [codPreto, 'N']]);
+    assert.deepEqual(doDav('D6').map((l) => [l.slice(29, 43).trim(), l.at(-1)]).slice(-2), [['7891000315507', 'E'], [codPreto, 'I']]);
+    assert.deepEqual(await menu('controle-dav', { inicio: '1999-01-01', fim: '1999-01-01', situacao: 'todos' }), { nro: '0', linhas: ['SEM INFORMACOES'] });
+
+    // Arquivo I: a demonstração tem produto sem tributação, e aí o arquivo não sai; aqui ele é completado só na leitura
+    if (paf && inter) await n.ok('POST', `/vendas/${c3.id}/emitir`);
+    const original = db.query;
+    (db as any).query = async (...a: any[]) => {
+      const x: any = await (original as any).apply(db, a);
+      if (Array.isArray(x[0])) for (const l of x[0]) if (l && 'cclass_trib' in l) Object.assign(l, { cst_icms: l.cst_icms ?? '00', cst_ibscbs: l.cst_ibscbs ?? '000', cclass_trib: l.cclass_trib ?? '000001' });
+      return x;
+    };
+    const [[emit]]: any = await db.query('SELECT * FROM nfe_empresas WHERE id = ?', [EMPRESA]);
+    const arq = async (f: any) => (await arquivoI(emit, EMPRESA, 0, { inicio: hoje, fim: hoje, estoque: 'total', ...f }))!.split('\r\n');
+    const [total, parcial] = [await arq({}), await arq({ estoque: 'parcial', produtos: [codPreto] })];
+    db.query = original;
+    const de = (linhas: string[], reg: string, cod: string) => linhas.filter((l) => l.startsWith(reg + cod.padEnd(14)) && l.includes('LITE TESTE camisa - ')); // o código de barras é também o da camiseta, excluída (inativa)
+    for (const [cod, nome, preco] of [['7891000315507', 'Azul', 5000], [codPreto, 'Preto', 6000]] as const) {
+      const [p2, ...mais] = de(total, 'P2', cod);
+      assert.deepEqual([mais.length, p2.slice(31, 131).trim(), Number(p2.slice(-14))], [0, `LITE TESTE camisa - ${nome}`, preco]);
+      assert.equal(de(total, 'E2', cod).length, 1);
+    }
+    assert.ok([0, 10].includes(Number(de(total, 'E2', '7891000315507')[0].slice(123, 135)) / 1000), 'estoque da Azul na abertura do dia');
+    assert.deepEqual(parcial.filter((l) => l.startsWith('E2')), de(total, 'E2', codPreto));
+    assert.equal(total.filter((l) => l.startsWith('J1') && l.includes(`42${'0'.repeat(32)}1${String(c3.id).padStart(9, '0')}`)).length, paf && inter ? 1 : 0);
+    console.log(`PAF-NFC-e, P2 da variação sem código de barras:\n  ${de(total, 'P2', codPreto)[0]}`);
+
+    await n.recusa(404, 'POST', '/menu-fiscal/requisicoes-externas', {});
+    await n.ok('GET', '/menu-fiscal/identificacao');
+    const zip = await fetch(`http://localhost:${porta}/api/menu-fiscal/xml`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: n.cookie }, body: JSON.stringify({ inicio: '1999-01-01', fim: '1999-01-01' }) });
+    assert.match(await zip.text(), /nroArquivo="0".*SEM INFORMACOES/);
+    await new Navegador().recusa(401, 'GET', '/cron/dav-180');
   } finally {
     e.srv.closeAllConnections();
     e.srv.close();

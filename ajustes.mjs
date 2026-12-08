@@ -53,6 +53,9 @@ export const AJUSTES = {
     ["  const servico = nat.documento === 'nfse';", "  const variacoes = await conferirVariacoes(c, itens, checarAtivo);\n  const servico = nat.documento === 'nfse';"],
     ["|| String(prod?.nome ?? '').trim();", "|| nomeComVariacao(prod?.nome, variacoes.get(Number(i.variante_id)));"],
     ["COALESCE(NULLIF(REGEXP_REPLACE(COALESCE(p.codigo_barras, ''), '[^0-9]', ''), ''), p.id) AS codigo", '${CODIGO_ITEM} AS codigo'],
+    // Trocar a variação é trocar a mercadoria: sai um item e entra outro no log do PAF (D6). O log não tem a variação: ela vem do item de mesmo número
+    ['`SELECT id, item, produto_id, descricao, unidade, quantidade, preco_unitario, valor_desconto,\n            DATE_FORMAT(incluido_em', '`SELECT id, item, produto_id, variante_id, descricao, unidade, quantidade, preco_unitario, valor_desconto,\n            DATE_FORMAT(incluido_em'],
+    ['if (a.produto_id !== l.produto_id) return', 'if (a.produto_id !== l.produto_id || (a.variante_id ?? null) !== l.variante_id) return'],
   ],
   'server/naturezas.ts': [
     [' (atualize em Tabelas Fiscais no erp-nfe)', ': fale com o suporte'],
@@ -65,9 +68,9 @@ export const AJUSTES = {
 
   'server/notas.ts': [
     ["from './estoque.js'", "from './estoqueVenda.js'"],
-    ["import { gerarTitulo, podeCancelarTitulo } from './financ.js';", "import { gerarTitulo, podeCancelarTitulo } from './financ.js';\nimport { GTIN_ITEM } from './variacaoVenda.js';"],
+    ["import { gerarTitulo, podeCancelarTitulo } from './financ.js';", "import { gerarTitulo, podeCancelarTitulo } from './financ.js';\nimport { codigoItem, GTIN_ITEM } from './variacaoVenda.js';"],
     ['SELECT vi.*, p.iat, p.codigo_barras,', 'SELECT vi.*, p.iat, ${GTIN_ITEM} AS codigo_barras,'],
-    ['codigo: gtin || String(i.produto_id),', "codigo: gtin || [i.produto_id, i.variante_id].filter(Boolean).join('-'),"],
+    ['codigo: gtin || String(i.produto_id),', 'codigo: gtin || codigoItem(i.produto_id, i.variante_id),'],
     ["  const referencia = `VENDA-${d.v.id}`;\n\n", "  const referencia = `VENDA-${d.v.id}`;\n  await antesDeEmitir(d);\n\n"],
     ["import { baixarEstoque }", "import { antesDeEmitir } from './vendaLite.js';\nimport { baixarEstoque }"],
     [' (erp-estoque)', '', 'todas'],
@@ -76,6 +79,42 @@ export const AJUSTES = {
     ['do erp-vendas', 'do BM-ERP Lite', 'todas'],
     ['erp-nfe', 'emissor de NF-e', 'todas'],
     ['erp-nfs', 'emissor de NFS-e', 'todas'],
+  ],
+
+  // ------------------------------------------------------------------ PAF-NFC-e de SC
+  // NFC-e dos DAV com mais de 180 dias: aqui só os grupos do Lite (a do erp-vendas deixa esses de fora)
+  'server/dav180.ts': [
+    ["'$.edicao')), '') <> 'lite'`", "'$.edicao')), '') = 'lite'`"],
+    ["    if (e?.code === 'ER_BAD_FIELD_ERROR') return null;\n", ''],
+    [' * null = todas (antes do script extras/2026-11-29_sys_empresas_paf_uf.sql do erp-pdv, como era).\n * Grupo do BM-ERP Lite fica de fora: a rotina dele é a do erp-lite, que conhece as variações (código e GTIN da nota).\n', ' * Só as dos grupos do Lite: as outras são da rotina do erp-vendas.\n'],
+  ],
+  'server/menuFiscal.ts': [
+    ["import { pool } from './db.js';\nimport { empresaDa, grupoDa } from './auth.js';\nimport { ehRestaurante, pafUf } from './acessoErp.js';\nimport { contasAbertas, itensAbertos, transferenciasAbertas } from './contas.js';\nimport { emitenteDe, falha, mensagemDe, postar, rota, versaoPaf } from './notas.js';",
+      "import { masterPool as pool } from './db.js';\nimport { empresaDa, grupoDa } from './empresa.js';\nimport { pafUf } from './acessoErp.js';\nimport { digitos } from './campos.js';\nimport { falha, rota } from './http.js';\nimport { emitenteDe, mensagemDe, PAF, postar, versaoPaf } from './notas.js';\nimport { CODIGO_ITEM, CODIGO_MERCADORIA, codigoItem, mercadorias } from './variacaoVenda.js';"],
+    ["import { digitos, PAF } from '../lib/fiscal.js';\n", ''],
+    ["from './estoque.js'", "from './estoqueVenda.js'"],
+    // Sessão e emissor, como no resto do Lite
+    ["  r.use('/menu-fiscal', async (_req, res, next) => {\n    try {\n      if (!(await pafUf(empresaDa(res))))", "  r.use('/menu-fiscal', async (req, res, next) => {\n    try {\n      if (!(await pafUf(empresaDa(await getIronSession<SessionData>(req, res, sessionOptions)))))"],
+    ["import { Router } from 'express';\n", "import { Router } from 'express';\nimport { getIronSession } from 'iron-session';\nimport { sessionOptions, type SessionData } from './session.js';\n"],
+    ['    return {\n      desenvolvedor: {', '    return {\n      nome: PAF.nome,\n      desenvolvedor: {'],
+    // Sem mesas nem contas de cliente (Bloco II: bar e restaurante)
+    [/\/\*\* Casas do Arquivo V:[\s\S]+?(?=\/\*\* DF-e da exportação XML)/, ''],
+    [/  \/\*\* Mesas Abertas e Transferências[\s\S]+?(?=  \/\*\* Exportação de arquivos XML)/, ''],
+    [" Mesas Abertas e Transferências entre Mesas (Arquivo V) só na filial de restaurante; combustível não se aplica.", ' Mesas (restaurante) e combustível não se aplicam.'],
+    ["cabecalho(letra: 'U' | 'D' | 'W' | 'S',", "cabecalho(letra: 'U' | 'D' | 'W',"],
+    ['empresaDa(res)', 'empresaDa(s)', 'todas'],
+    ['grupoDa(res)', 'grupoDa(s)'],
+    ['await emitenteDe(', "await emitenteDe('nfe', ", 'todas'],
+    ['await postar(emit.id,', "await postar('nfe', emit.id,"],
+    ['Complete o grupo tributário no erp-estoque (', 'Complete em Fiscal › Grupos tributários e nos dados fiscais do produto ('],
+    // Cada variação é uma mercadoria, com o código, o nome, o preço e o estoque dela
+    ['digitos(p.codigo_barras) || String(p.id);', 'digitos(p.codigo_barras) || codigoItem(p.id, p.variante_id);'],
+    [/const CODIGO_SQL = "[^\n]+\n/, 'const CODIGO_SQL = CODIGO_ITEM;\n'],
+    ['`(${CODIGO_SQL} = ? OR p.id', '`(${CODIGO_MERCADORIA} = ? OR p.id'],
+    ['SELECT p.id, p.codigo_barras, p.nome,', 'SELECT p.id, p.variante_id, p.codigo_barras, p.nome,', 'todas'],
+    ['       FROM cad_produtos p\n', '       FROM ${mercadorias(grupo)} p\n', 'todas'],
+    ['WHERE l.produto_id = p.id AND', 'WHERE l.produto_id = p.id AND COALESCE(l.variante_id, 0) = COALESCE(p.variante_id, 0) AND', 'todas'],
+    ['FROM ven_dav_itens_log l JOIN ven_davs d ON d.id = l.dav_id\n', 'FROM ven_dav_itens_log l JOIN ven_davs d ON d.id = l.dav_id\n       LEFT JOIN ven_dav_itens i ON i.dav_id = l.dav_id AND i.item = l.item AND i.produto_id = l.produto_id\n'],
   ],
 
   'app/davs/TelaDav.tsx': [

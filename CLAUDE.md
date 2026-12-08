@@ -41,6 +41,11 @@ Modelo 1 (Vite + React + Express), a partir do erp-financ.
   - `server/vendaLite.ts`: Faturar (todo o saldo de um pedido), `antesDeEmitir` (tudo o que faria o título ou o estoque falhar
     depois da nota) e `/api/abrir/nfe|nfs` (menu que abre o emissor já logado).
 - `server/estoqueVenda.ts` é o `estoque.ts` do erp-vendas; o `estoque.ts` daqui é o do erp-estoque.
+- PAF-NFC-e de SC (Atos DIAT 54 e 56/2026), sem mesas, combustível e Requisições Externas. Liga em `sys_empresas.paf_uf` (só no Master):
+  - MENU FISCAL no rodapé de todas as telas, sem nível de acesso e por cima dos diálogos (`components/MenuFiscal.tsx`; servidor do erp-pdv). Tela fora do
+    `LayoutApp` leva o `MenuFiscalInacessivel`. Diálogo novo: z-index até 120.
+  - Cada variação é uma mercadoria: código de barras dela ou `codigoItem` (9 + id com 10 dígitos), o mesmo na nota, no DAV e nos arquivos.
+  - `server/dav180.ts`: NFC-e dos DAV com mais de 180 dias, só nos grupos com `edicao` lite. Cron da Vercel com `CRON_SECRET`; em desenvolvimento não roda.
 - NFC-e igual à do erp-vendas, inclusive a identificação do PAF (nome BM-PDV e `sys_paf.versao`). Com PAF, o modelo sai do cliente:
   sem cliente ou CPF é NFC-e, CNPJ ou CPF com IE é NF-e.
 - Venda sem cliente gera título no "Consumidor final" (`consumidorFinal`, `server/financ.ts`): um cadastro por grupo, código

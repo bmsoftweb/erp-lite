@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '@/components/Sidebar';
 import { AvisoErro } from '@/components/AvisoErro';
+import { MenuFiscal } from '@/components/MenuFiscal';
 import { TelaHeader } from '@/components/TelaHeader';
 import { api } from '@/lib/api';
 import { MENU } from '@/lib/menu';
@@ -74,6 +75,7 @@ export const LayoutApp: React.FC = () => {
               <span>Versão {__APP_VERSION__}</span>
               <span className="truncate">Empresa: {usuario.empresaNome}</span>
               <span className="truncate">Usuário: {usuario.userName}</span>
+              <MenuFiscal />
             </footer>
           </div>
         </div>
