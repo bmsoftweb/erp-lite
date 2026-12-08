@@ -1,0 +1,13 @@
+# Histórico de versões
+
+Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
+
+## 0.1.0 — 2026-12-07
+
+- Primeira versão do BM-ERP Lite: Vendas, Compras, Estoque e Financeiro num sistema só, no mesmo banco do ERP modular (Pro).
+- Login direto na empresa, sem o Master, com menu único por seção.
+- Cadastros, produtos com variações (cor e tamanho) e movimentos de estoque.
+- Orçamentos, pedidos e vendas com NF-e, NFC-e e NFS-e pelos emissores erp-nfe e erp-nfs.
+- Entrada de notas de compra por XML ou SEFAZ, com estoque e contas a pagar.
+- Contas a receber e a pagar, caixa e bancos, boleto e Pix pelo erp-bancos, e Painel.
+- `sincronizar.mjs` e `ajustes.mjs` trazem os arquivos comuns dos módulos do Pro antes do dev e do build.
