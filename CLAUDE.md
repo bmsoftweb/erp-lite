@@ -51,8 +51,8 @@ Modelo 1 (Vite + React + Express), a partir do erp-financ.
 - Venda sem cliente gera título no "Consumidor final" (`consumidorFinal`, `server/financ.ts`): um cadastro por grupo, código
   `CONSUMIDOR`, inativo, criado na primeira venda. Só o título aponta para ele; a venda e a nota continuam sem cliente. No Pro essa
   venda não gera título, então a rodada do erp-financ não cria o que faltar.
-- A fila da contingência é transmitida pelas telas abertas (`LayoutApp`, a cada minuto), só da empresa do usuário. O `server.ts` não
-  agenda nada: o `agendarContingencia` e a NFC-e dos 180 dias (`dav180.ts`) agem em todas as empresas do banco e ficam no erp-vendas.
+- A fila da contingência é transmitida pelas telas abertas (`LayoutApp`, a cada minuto), só da empresa do usuário, e pelo cron do próprio erp-nfe.
+  O `agendarContingencia` age em todas as empresas do banco e fica no erp-vendas.
 - O teste emite só num emissor de mentira, nunca num de verdade: ver o começo do `server/teste-banco.ts`.
 
 ## Compras

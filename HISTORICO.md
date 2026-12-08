@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.4 — 2026-12-08
+
+- Pesquisa de produtos (vendas e notas de entrada): acha por parte do código de barras, a partir de 4 dígitos, inclusive o das variações. Com menos, só o código inteiro.
+
 ## 0.1.3 — 2026-12-07
 
 - PAF-NFC-e de SC (Atos DIAT 54 e 56/2026), sem mesas, combustível e Requisições Externas: MENU FISCAL no rodapé de todas as telas, para qualquer usuário, com Identificação do PAF, Registros do PAF (estoque total ou parcial), Controle dos DAV e Exportação de XML. Login e impressão de orçamento e pedido mostram o aviso de menu inacessível.

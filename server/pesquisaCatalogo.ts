@@ -197,7 +197,7 @@ export function condicaoBusca(cat: Pick<Catalogo, 'campos'>, busca: string, chav
   const params: string[] = [];
   const partes = palavras.map((p) => {
     const ors = usar.map((k) => {
-      const c = cat.campos[k];
+      const c = k === 'codigo_barras' ? { ...cat.campos[k], busca: p.length < 4 ? 'igual' : 'contem' } : cat.campos[k];
       if (c.busca === 'digitos') {
         const d = p.replace(/\D/g, '');
         if (!d) return 'FALSE';

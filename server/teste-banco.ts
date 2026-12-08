@@ -465,6 +465,8 @@ async function vendas(n: Navegador) {
   // Pesquisa: uma linha por variação, com preço, código de barras e saldo dela
   const achados = await n.ok('GET', `/pesquisa/produtos?servico=0&busca=${encodeURIComponent('LITE TESTE camisa')}&campos=nome`);
   assert.deepEqual(achados.map((x: any) => [x.id, x.nome, Number(x.preco_venda), Number(x.estoque)]), [[`${prod.id}-${azul.id}`, 'LITE TESTE camisa - Azul', 50, 10], [`${prod.id}-${preto.id}`, 'LITE TESTE camisa - Preto', 60, 0]]);
+  assert.ok((await n.ok('GET', '/pesquisa/produtos?busca=315507&campos=codigo_barras')).some((x: any) => x.id === `${prod.id}-${azul.id}`), 'acha por parte do código de barras');
+  assert.deepEqual(await n.ok('GET', '/pesquisa/produtos?busca=507&campos=codigo_barras'), [], 'menos de 4 dígitos, só o código inteiro');
   assert.deepEqual((await n.ok('GET', '/pesquisa/produtos?busca=7891000315507&campos=codigo_barras')).filter((x: any) => x.nome.startsWith('LITE')).map((x: any) => x.id), [`${prod.id}-${azul.id}`]);
   assert.deepEqual((await n.ok('GET', `/pesquisa/produtos?busca=${encodeURIComponent('LITE TESTE boné')}&campos=nome`)).map((x: any) => String(x.id)), [String(liso.id)]);
 

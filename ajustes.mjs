@@ -61,6 +61,11 @@ export const AJUSTES = {
     [' (atualize em Tabelas Fiscais no erp-nfe)', ': fale com o suporte'],
   ],
 
+  // Código de barras: acha por parte dele, a partir de 4 caracteres (com menos, o código curto do produto traria muitos outros)
+  'server/pesquisaCatalogo.ts': [
+    ['const c = cat.campos[k];', "const c = k === 'codigo_barras' ? { ...cat.campos[k], busca: p.length < 4 ? 'igual' : 'contem' } : cat.campos[k];"],
+  ],
+
   // O SQL próprio do grupo não conhece as variações
   'server/pesquisas.ts': [['const proprio = await sqlProprio(', "const proprio = req.params.tipo === 'produtos' ? null : await sqlProprio("]],
 
