@@ -30,7 +30,7 @@ const doPro = (e: unknown): never => {
 
 /** Primeiro local físico da empresa; a nova ganha o "GERAL" */
 export async function localFisico(c: PoolConnection, empresa: number): Promise<number> {
-  const [[l]]: any = await c.query("SELECT id FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo <> 'virtual' ORDER BY id LIMIT 1", [empresa]);
+  const [[l]]: any = await c.query("SELECT id FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo NOT IN ('virtual', 'terceiros') ORDER BY id LIMIT 1", [empresa]);
   if (l) return l.id;
   const [r] = await c.query<ResultSetHeader>(
     `INSERT INTO cad_produtos_localizacoes (empresa_id, codigo, descricao, tipo, ativo) VALUES (?, 'GERAL', 'Estoque geral', 'armazem', 1)
@@ -50,7 +50,7 @@ async function loteELocal(c: PoolConnection, empresa: number, grupo: number, pro
     `SELECT s.lote_id, s.localizacao_id FROM est_estoque_saldo s
        JOIN cad_produtos_lotes l ON l.id = s.lote_id
        JOIN cad_produtos_localizacoes lc ON lc.id = s.localizacao_id
-      WHERE l.produto_id = ? AND COALESCE(l.variante_id, 0) = ? AND lc.empresa_id = ? AND lc.tipo <> 'virtual'
+      WHERE l.produto_id = ? AND COALESCE(l.variante_id, 0) = ? AND lc.empresa_id = ? AND lc.tipo NOT IN ('virtual', 'terceiros')
       ORDER BY s.quantidade - s.reservado DESC, s.id LIMIT 1`,
     [produto.id, variante ?? 0, empresa],
   );

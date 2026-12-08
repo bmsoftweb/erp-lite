@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.5 — 2026-12-08
+
+- Painel: os módulos aparecem como organograma, com todas as telas à vista embaixo de cada um; no celular continuam os cartões por seção.
+- Estoque: o material em poder de terceiros (localização do tipo `terceiros`, do erp-producao) fica fora do saldo disponível; não é escolhido como local de baixa nem de entrada e continua no custo médio.
+- Pesquisa de produtos: a coluna Disponível não soma mais as localizações virtuais (avarias) nem as de terceiros.
+
 ## 0.1.4 — 2026-12-08
 
 - Pesquisa de produtos (vendas e notas de entrada): acha por parte do código de barras, a partir de 4 dígitos, inclusive o das variações. Com menos, só o código inteiro.

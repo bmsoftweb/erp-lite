@@ -30,12 +30,12 @@ async function localDoItem(c: any, empresa: number, it: ItemBaixa) {
     `SELECT s.lote_id, s.localizacao_id, l.preco_custo FROM est_estoque_saldo s
        JOIN cad_produtos_lotes l ON l.id = s.lote_id
        JOIN cad_produtos_localizacoes lc ON lc.id = s.localizacao_id
-      WHERE l.produto_id = ? AND COALESCE(l.variante_id, 0) = ? AND lc.empresa_id = ? AND lc.tipo <> 'virtual'
+      WHERE l.produto_id = ? AND COALESCE(l.variante_id, 0) = ? AND lc.empresa_id = ? AND lc.tipo NOT IN ('virtual', 'terceiros')
       ORDER BY s.quantidade - s.reservado DESC, s.id LIMIT 1`,
     [it.produto_id, variante, empresa],
   );
   if (s) return s;
-  const [[loc]]: any = await c.query("SELECT id FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo <> 'virtual' ORDER BY id LIMIT 1", [empresa]);
+  const [[loc]]: any = await c.query("SELECT id FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo NOT IN ('virtual', 'terceiros') ORDER BY id LIMIT 1", [empresa]);
   if (!loc) return null;
   let [[lote]]: any = await c.query(
     'SELECT id AS lote_id, preco_custo FROM cad_produtos_lotes WHERE produto_id = ? AND COALESCE(variante_id, 0) = ? AND ativo = 1 ORDER BY id LIMIT 1',

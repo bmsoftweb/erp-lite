@@ -220,7 +220,7 @@ export async function emTransacao<T>(db: any, fn: (conn: any) => Promise<T>): Pr
 
 /**
  * Saldo disponível para venda (quantidade - reservado) de cada produto na filial, somando lotes e variantes.
- * Localizações virtuais (ex.: avarias) não contam.
+ * Localizações virtuais (ex.: avarias) e em poder de terceiros não contam.
  */
 export async function disponivelPorProduto(db: any, bd: string, produtoIds: number[], empresa: number): Promise<Map<number, number>> {
   const r = new Map<number, number>();
@@ -229,7 +229,7 @@ export async function disponivelPorProduto(db: any, bd: string, produtoIds: numb
     `SELECT l.produto_id, SUM(s.quantidade - s.reservado) AS disponivel
        FROM ${bd}.est_estoque_saldo s
        JOIN ${bd}.cad_produtos_lotes l ON l.id = s.lote_id
-       JOIN ${bd}.cad_produtos_localizacoes c ON c.id = s.localizacao_id AND c.empresa_id = ? AND c.tipo <> 'virtual'
+       JOIN ${bd}.cad_produtos_localizacoes c ON c.id = s.localizacao_id AND c.empresa_id = ? AND c.tipo NOT IN ('virtual', 'terceiros')
       WHERE l.produto_id IN (?)
       GROUP BY l.produto_id`,
     [empresa, produtoIds]

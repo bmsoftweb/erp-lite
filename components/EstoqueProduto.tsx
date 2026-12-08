@@ -65,7 +65,7 @@ export const EstoqueProduto: React.FC<{ produtoId: number; onVoltar: () => void 
             render: (l: Linha) => (
               <>
                 <span className="font-mono">{l.codigo}</span> – {l.descricao}
-                {l.tipo === 'virtual' && <span className="ml-2 text-[10px] uppercase text-amber-600">virtual, não entra no disponível para venda</span>}
+                {(l.tipo === 'virtual' || l.tipo === 'terceiros') && <span className="ml-2 text-[10px] uppercase text-amber-600">{l.tipo}, não entra no disponível para venda</span>}
               </>
             ),
           },

@@ -14,8 +14,8 @@ const pct = (v: unknown, rotulo: string) => {
   return Math.round(n * 100) / 100;
 };
 
-/** Localizações físicas da filial: destino das entradas (a virtual não guarda estoque) */
-export const SQL_LOCALIZACOES = "SELECT id, codigo, descricao FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo <> 'virtual' ORDER BY codigo";
+/** Localizações físicas da filial: destino das entradas (fora a virtual e a de terceiros) */
+export const SQL_LOCALIZACOES = "SELECT id, codigo, descricao FROM cad_produtos_localizacoes WHERE empresa_id = ? AND ativo = 1 AND tipo NOT IN ('virtual', 'terceiros') ORDER BY codigo";
 
 export function createConfigRouter() {
   const r = Router();
