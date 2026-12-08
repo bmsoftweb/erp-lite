@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.2 — 2026-12-07
+
+- Categoria do produto e "Dentro de" do cadastro de categorias: o campo mostra o caminho inteiro da escolhida (Bebidas / Refrigerantes) e ficou com o dobro da largura. A lista aberta continua com recuo por nível.
+
 ## 0.1.1 — 2026-12-07
 
 - Categorias: o grid mostra categorias, subcategorias e os níveis abaixo em árvore, com seta para abrir e recolher, como no erp-estoque. As listas de escolha da categoria (no próprio cadastro e no produto) aparecem com recuo por nível.

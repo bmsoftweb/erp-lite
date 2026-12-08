@@ -26,5 +26,8 @@ export function arvoreCategorias<T extends NoCategoria>(lista: T[]): NaArvore<T>
   return saida;
 }
 
-/** Nome com recuo, para as opções de um select */
-export const nomeRecuado = (c: { nome: string; caminho: number[] }) => ' '.repeat(c.caminho.length * 4) + c.nome;
+/** Nomes da raiz até a categoria: "Bebidas / Refrigerantes" */
+export function caminhoCategoria(arvore: NaArvore<{ id?: number; nome: string }>[], id: number | null | undefined): string {
+  const c = arvore.find((x) => x.id === id);
+  return c ? [...c.caminho, c.id].map((i) => arvore.find((x) => x.id === i)!.nome).join(' / ') : '';
+}

@@ -14,7 +14,8 @@ import { DadosFiscaisProduto } from '@/components/DadosFiscaisProduto';
 import { EstoqueProduto } from '@/components/EstoqueProduto';
 import { ImagensProduto } from '@/components/ImagensProduto';
 import { api, moeda, qtd } from '@/lib/api';
-import { arvoreCategorias, nomeRecuado } from '@/lib/categorias';
+import { arvoreCategorias, type NaArvore } from '@/lib/categorias';
+import { SelectCategoria } from '@/components/SelectCategoria';
 import { useGrupoPaf } from '@/lib/paf';
 import { Variacoes } from './Variacoes';
 
@@ -49,7 +50,7 @@ interface Produto {
 }
 type Form = Record<string, any> & { id?: number; tipo_produto: string };
 interface Opcao { id: number; nome: string; sigla?: string; categoria_pai?: number | null }
-interface Apoio { categorias: Opcao[]; marcas: Opcao[]; unidades: Opcao[]; grupos: { id: number; descricao: string }[] }
+interface Apoio { categorias: NaArvore<Opcao>[]; marcas: Opcao[]; unidades: Opcao[]; grupos: { id: number; descricao: string }[] }
 type Tela = { qual: 'variacoes' | 'fiscal' | 'estoque' | 'imagens'; produto: Pick<Produto, 'id' | 'nome' | 'sku'> };
 
 const comVariacao = (tipo: string) => tipo.startsWith('variacao');
@@ -82,7 +83,7 @@ export default function ProdutosPage() {
         api<Apoio['grupos']>('/api/fiscal?tipo=grupos'),
       ]);
       setLinhas(produtos);
-      setApoio({ categorias: arvoreCategorias(categorias).map((c) => ({ id: c.id, nome: nomeRecuado(c) })), marcas, unidades, grupos });
+      setApoio({ categorias: arvoreCategorias(categorias), marcas, unidades, grupos });
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -188,7 +189,7 @@ export default function ProdutosPage() {
                   <Toggle checked={form.sem_gtin} onChange={(v) => muda({ sem_gtin: v })} />
                 </Campo>
               )}
-              <Campo rotulo="Categoria">{lista('categoria_id', apoio?.categorias ?? [])}</Campo>
+              <Campo rotulo="Categoria" span={2}><SelectCategoria arvore={apoio?.categorias ?? []} value={form.categoria_id} onChange={(v) => muda({ categoria_id: v })} /></Campo>
               <Campo rotulo="Marca">{lista('marca_id', apoio?.marcas ?? [])}</Campo>
               <Campo rotulo="Descrição" span={4}>
                 <textarea rows={2} value={form.descricao} onChange={(e) => muda({ descricao: e.target.value })} className={INPUT_CLASS} />

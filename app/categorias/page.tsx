@@ -5,10 +5,11 @@ import { useRefreshDaTela } from '@/components/LayoutApp';
 import { ListaCrm, type ColunaLista } from '@/components/ListaCrm';
 import { FormCrm, Campo, INPUT_CLASS } from '@/components/FormCrm';
 import { BotaoAcao } from '@/components/MenuAcoes';
+import { SelectCategoria } from '@/components/SelectCategoria';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { AvisoErro } from '@/components/AvisoErro';
 import { api } from '@/lib/api';
-import { arvoreCategorias, nomeRecuado, type NaArvore } from '@/lib/categorias';
+import { arvoreCategorias, type NaArvore } from '@/lib/categorias';
 
 /** Categorias, marcas e unidades dos produtos: um cadastro simples por aba */
 
@@ -123,11 +124,8 @@ const Cadastro: React.FC<{ aba: Aba }> = ({ aba }) => {
             </Campo>
           )}
           {emArvore && (
-            <Campo rotulo="Dentro de" dica="Para uma subcategoria, escolha a categoria que a contém, em qualquer nível">
-              <select value={form.categoria_pai ?? ''} onChange={(e) => muda({ categoria_pai: Number(e.target.value) || null })} className={INPUT_CLASS}>
-                <option value="">Nenhuma</option>
-                {arvore.filter((c) => c.id !== form.id && !c.caminho.includes(form.id ?? 0)).map((c) => <option key={c.id} value={c.id}>{nomeRecuado(c)}</option>)}
-              </select>
+            <Campo rotulo="Dentro de" span={2} dica="Para uma subcategoria, escolha a categoria que a contém, em qualquer nível">
+              <SelectCategoria arvore={arvore} value={form.categoria_pai} onChange={(v) => muda({ categoria_pai: v })} vazio="Nenhuma" fora={form.id} />
             </Campo>
           )}
           {emArvore && (
