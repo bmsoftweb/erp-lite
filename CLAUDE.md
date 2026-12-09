@@ -6,7 +6,7 @@ Sistema único com o básico de Vendas, Compras, Estoque e Financeiro. Escopo, o
 Modelo 1 (Vite + React + Express), a partir do erp-financ.
 
 ## Ligação com o Pro
-- Mesmo banco (`bmerp_000000`) e mesmas tabelas. Não criar tabela nem coluna só do Lite.
+- Mesmos bancos e mesmas tabelas do Pro. Não criar tabela nem coluna só do Lite.
 - `sincronizar.mjs` traz os arquivos comuns do erp-financ, erp-master, erp-estoque, erp-vendas e erp-compras (lista no próprio script) antes do dev e do build.
   **Nunca editar esses arquivos aqui**, só no módulo de origem. Ao aproveitar outro arquivo do Pro sem mudar, incluir na lista.
 - `ajustes.mjs`: o que o Lite troca dentro de um arquivo do Pro ao copiar (trecho → trecho). Só para o que não dá para fazer por
@@ -17,6 +17,10 @@ Modelo 1 (Vite + React + Express), a partir do erp-financ.
 - Login direto na `sys_usuarios.empresa_id`, sem Master e sem escolha de filial. A marca de edição (`sys_grupos.config.edicao`, no Master) é
   conferida nos logins do Pro; aqui entra qualquer grupo. `conferirUsuario` (`server/auth.ts`) relê
   usuário e empresa em toda chamada; rota de configuração usa `rotaAdmin`.
+- Banco do ERP por login, igual ao Pro (`server/banco.ts`, sincronizado do erp-master; regras no CLAUDE.md de lá): `bmsoft.login_banco` tem só as
+  exceções; login fora dela abre o `MYSQL_DATABASE`. O banco vai na sessão (`bancoDaSessao`) e o pool já é o do usuário. Cache em memória por
+  id leva `bancoAtual()` na chave; id mandado a outro app vai com `refBanco`. O cadastro de usuários mantém a tabela
+  (`registrarLogin`). O cron dos 180 dias só vê o banco padrão.
 - `lib/menu.ts` é a fonte única do menu, títulos, atalhos do Painel e telas em construção (`fase`): tirar `fase` ao entregar.
 - `npm run teste -- <porta>`: ponta a ponta pela API com o servidor rodando. **Grava** na empresa 0 (demonstração) do banco do
   `.env` e apaga o que criou (usuários `lite.teste.*`, cadastros `LITE TESTE%`, as vendas e o financeiro deles). Para antes de gravar se a empresa 0 não

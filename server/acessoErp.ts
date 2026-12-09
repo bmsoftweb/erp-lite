@@ -3,6 +3,7 @@ import { getIronSession } from 'iron-session';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { sessionOptions, SessionData } from './session.js';
+import { lerRef } from './banco.js';
 import { masterPool, dbConfig } from './db.js';
 
 // Login do ERP, usado pela tela de login (/api/login) e pela entrada vinda do Master (/api/entrar):
@@ -100,7 +101,7 @@ export async function entrarPorToken(token: string): Promise<{ u: any; f: Filial
   const [rows]: any = await masterPool.query(
     `SELECT u.id, u.login, u.empresa_id, (SELECT p.nome FROM sys_perfis p WHERE p.id = u.perfil_id) AS perfil
        FROM sys_usuarios u WHERE u.ativo = 1 AND u.id = ? LIMIT 1`,
-    [Number(d.uid)],
+    [lerRef(d.uid).id], // o banco do uid já foi aberto pelo bancoDeQuemEntra
   );
   if (!rows.length) throw new ErroAcesso(401, 'Usuário não localizado ou inativo.');
   const f = (await filiaisDo(rows[0])).find((x) => Number(x.id) === Number(d.emp));

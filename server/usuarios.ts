@@ -1,7 +1,9 @@
 import bcrypt from 'bcryptjs';
 import { Router, type Request } from 'express';
 import type { ResultSetHeader } from 'mysql2';
+import type { PoolConnection } from 'mysql2/promise';
 import { rotaAdmin } from './auth.js';
+import { BANCO_PADRAO, bancoAtual, noBancoPadrao } from './banco.js';
 import { flag, texto } from './campos.js';
 import { masterPool as pool, transacao } from './db.js';
 import { empresaDa, grupoDa } from './empresa.js';
@@ -20,6 +22,30 @@ const codigo = (req: Request): number => {
   return Number.isInteger(n) && n > 0 ? n : falha('Usuário inválido.');
 };
 
+const LOGIN_EM_USO = 'Este login já está em uso. Escolha outro (ex.: nome.empresa).';
+
+/**
+ * Login novo ou trocado: único entre todos os bancos, porque é ele que diz o banco (server/banco.ts). Usuário de um banco
+ * que não é o padrão entra em bmsoft.login_banco, na mesma transação. Mesma regra do registrarLogin do erp-master.
+ */
+async function registrarLogin(c: PoolConnection, login: string, anterior: string | null) {
+  const novo = login.trim().toLowerCase();
+  const antigo = anterior?.trim().toLowerCase() ?? null;
+  if (novo === antigo) return;
+  try {
+    const [[l]]: any = await c.query('SELECT banco FROM bmsoft.login_banco WHERE login = ? FOR UPDATE', [novo]);
+    if (l && l.banco !== bancoAtual()) falha(LOGIN_EM_USO, 409);
+    if (noBancoPadrao()) return;
+    const [[p]]: any = await c.query(`SELECT id FROM \`${BANCO_PADRAO}\`.sys_usuarios WHERE LOWER(TRIM(login)) = ?`, [novo]);
+    if (p) falha(LOGIN_EM_USO, 409);
+    if (antigo) await c.query('DELETE FROM bmsoft.login_banco WHERE login = ? AND banco = ?', [antigo, bancoAtual()]);
+    if (!l) await c.query('INSERT INTO bmsoft.login_banco (login, banco) VALUES (?, ?)', [novo, bancoAtual()]);
+  } catch (e: any) {
+    // Sem a tabela só existe o banco padrão
+    if (e?.code !== 'ER_NO_SUCH_TABLE') throw e;
+  }
+}
+
 async function gravar(req: Request, s: SessionData, id: number | null) {
   const b = req.body ?? {};
   if (b.nivel !== 'admin' && b.nivel !== 'user') falha('Informe o nível do usuário.');
@@ -36,18 +62,22 @@ async function gravar(req: Request, s: SessionData, id: number | null) {
   if (id === s.userId && (dados.nivel !== 'admin' || !dados.ativo)) falha('Você não pode mudar o seu próprio nível nem se inativar.');
   const empresa = empresaDa(s);
   try {
-    if (id !== null) {
-      const [r] = await pool.query<ResultSetHeader>(`UPDATE sys_usuarios SET ? WHERE id = ? AND ${MEUS}`, [dados, id, empresa]);
-      return r.affectedRows ? { id } : falha('Usuário não encontrado.', 404);
-    }
     return await transacao(async (c) => {
+      if (id !== null) {
+        const [[antes]]: any = await c.query(`SELECT login FROM sys_usuarios WHERE id = ? AND ${MEUS} FOR UPDATE`, [id, empresa]);
+        if (!antes) falha('Usuário não encontrado.', 404);
+        await registrarLogin(c, dados.login, antes.login);
+        await c.query('UPDATE sys_usuarios SET ? WHERE id = ?', [dados, id]);
+        return { id };
+      }
+      await registrarLogin(c, dados.login, null);
       const [r] = await c.query<ResultSetHeader>('INSERT INTO sys_usuarios SET ?', [{ ...dados, grupo_id: grupoDa(s), empresa_id: empresa }]);
       await c.query('INSERT INTO sys_usuarios_empresas (usuario_id, empresa_id) VALUES (?, ?)', [r.insertId, empresa]);
       return { id: r.insertId };
     });
   } catch (e: any) {
     // O login é único em todo o ERP, não só na empresa
-    if (e?.code === 'ER_DUP_ENTRY') falha('Este login já está em uso. Escolha outro (ex.: nome.empresa).', 409);
+    if (e?.code === 'ER_DUP_ENTRY') falha(LOGIN_EM_USO, 409);
     throw e;
   }
 }

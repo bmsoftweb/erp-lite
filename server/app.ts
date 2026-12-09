@@ -20,6 +20,7 @@ import { createPessoasRouter } from './pessoas.js';
 import { createPlanosRouter } from './planos.js';
 import { createProdutosRouter } from './produtos.js';
 import { createProdutosFornecedoresRouter } from './produtosFornecedores.js';
+import { bancoDaSessao } from './session.js';
 import { createTabelasFiscaisRouter } from './tabelasFiscais.js';
 import { createTabelasRouter } from './tabelas.js';
 import { createUsuariosRouter } from './usuarios.js';
@@ -49,6 +50,7 @@ export function createApp() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
 
+  app.use('/api', bancoDaSessao);
   app.use('/api', createAuthRouter());
   app.use('/api', createDav180Router()); // cron: entra com o CRON_SECRET, sem usuário
   // Daqui para baixo, toda rota exige usuário logado e ativo

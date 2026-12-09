@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.6 — 2026-12-09
+
+- Banco do ERP por login, igual ao Master e aos módulos do Pro: quem está em `bmsoft.login_banco` abre o banco dele; os demais, o banco padrão. O cadastro de usuários mantém a tabela (login único entre os bancos).
+- Tela de login: o fundo é uma cena de empresa completa (prédio, loja, depósito, caminhão, nota, gráfico, pessoas e carrinho), no estilo do erp-producao.
+- Baixa de estoque da venda (do erp-vendas): item de pedido reservado pela produção solta a reserva e sai do lote reservado.
+
 ## 0.1.5 — 2026-12-08
 
 - Painel: os módulos aparecem como organograma, com todas as telas à vista embaixo de cada um; no celular continuam os cartões por seção.

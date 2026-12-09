@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { bancoAtual } from './banco.js';
 import pool from './db.js';
 import { empresaDa } from './empresa.js';
 import { dataIso, falha, rota } from './http.js';
@@ -14,18 +15,19 @@ import { consultarAdn, linhaNfse } from './adn.js';
  */
 
 /** Certificado A1 da empresa (sys_empresas_certificados, gravado no BM-Master). Abrir o .pfx custa caro (RSA em JS puro): fica em memória por empresa até o BM-Master gravar outro */
-const cache = new Map<number, { atualizadoEm: string; cert: Certificado }>();
+const cache = new Map<string, { atualizadoEm: string; cert: Certificado }>();
 
 async function certificadoDa(empresaId: number): Promise<Certificado> {
   const [[linha]]: any = await pool.query('SELECT arquivo, senha, atualizado_em FROM sys_empresas_certificados WHERE empresa_id = ? LIMIT 1', [empresaId]);
   if (!linha?.arquivo) throw new Error('Nenhum certificado digital cadastrado. Grave o arquivo .pfx em Configurações › Empresa.');
-  const emCache = cache.get(empresaId);
+  const chave = `${bancoAtual()}:${empresaId}`;
+  const emCache = cache.get(chave);
   if (emCache && emCache.atualizadoEm === String(linha.atualizado_em)) return emCache.cert;
   const { chavePrivadaPem, certificadoPem, cadeiaPem, info } = carregarPfx(Buffer.from(linha.arquivo), linha.senha ?? '');
   if (info.validoAte < new Date()) throw new Error(`O certificado digital venceu em ${info.validoAte.toLocaleDateString('pt-BR')}.`);
   // Com a cadeia: o ADN da NFS-e pede a cadeia ICP-Brasil completa no TLS
   const cert = { key: Buffer.from(chavePrivadaPem), cert: Buffer.from([certificadoPem, ...cadeiaPem].join('\n')) };
-  cache.set(empresaId, { atualizadoEm: String(linha.atualizado_em), cert });
+  cache.set(chave, { atualizadoEm: String(linha.atualizado_em), cert });
   return cert;
 }
 

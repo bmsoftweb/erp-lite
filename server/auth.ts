@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { getIronSession } from 'iron-session';
 import { grupoUsaPaf, pafUf } from './acessoErp.js';
 import { abrirSessao, autenticar, ErroAcesso } from './acessoLogin.js';
+import { bancoDeQuemEntra } from './banco.js';
 import { masterPool as pool } from './db.js';
 import { empresaDa, grupoDa } from './empresa.js';
 import { falha, rota } from './http.js';
@@ -9,6 +10,7 @@ import { sessionOptions, type SessionData } from './session.js';
 
 /**
  * Login direto, sem Master: usuário do ERP (sys_usuarios), com as regras de senha do Pro (server/acessoLogin.ts).
+ * O banco do ERP sai do login (server/banco.ts) e vai na sessão.
  * O Lite trabalha com uma empresa: entra sempre na do usuário (sys_usuarios.empresa_id), sem perguntar a filial.
  */
 
@@ -25,7 +27,7 @@ async function configListas(userId: number): Promise<Record<string, unknown>> {
 export function createAuthRouter() {
   const r = Router();
 
-  r.post('/login', async (req: Request, res: Response) => {
+  r.post('/login', bancoDeQuemEntra(pool), async (req: Request, res: Response) => {
     try {
       const senha = typeof req.body?.senha === 'string' ? req.body.senha : '';
       const { u, filiais } = await autenticar(String(req.body?.login ?? '').trim(), senha);

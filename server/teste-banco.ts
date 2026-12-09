@@ -13,6 +13,9 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
+import { sealData } from 'iron-session';
+import mysql from 'mysql2/promise';
+import { BANCO_PADRAO } from './banco.js';
 import { somarDias } from './datas.js';
 import { masterPool as db, transacao } from './db.js';
 import { dataHoraSql } from '../lib/dataHora.js';
@@ -638,16 +641,18 @@ async function vendas(n: Navegador) {
 
     // Arquivo I: a demonstração tem produto sem tributação, e aí o arquivo não sai; aqui ele é completado só na leitura
     if (paf && inter) await n.ok('POST', `/vendas/${c3.id}/emitir`);
-    const original = db.query;
-    (db as any).query = async (...a: any[]) => {
-      const x: any = await (original as any).apply(db, a);
+    // Na classe do pool: o db só repassa para o pool do banco atual (server/banco.ts)
+    const classe = Object.getPrototypeOf(mysql.createPool({}));
+    const original = classe.query;
+    classe.query = async function (...a: any[]) {
+      const x: any = await original.apply(this, a);
       if (Array.isArray(x[0])) for (const l of x[0]) if (l && 'cclass_trib' in l) Object.assign(l, { cst_icms: l.cst_icms ?? '00', cst_ibscbs: l.cst_ibscbs ?? '000', cclass_trib: l.cclass_trib ?? '000001' });
       return x;
     };
     const [[emit]]: any = await db.query('SELECT * FROM nfe_empresas WHERE id = ?', [EMPRESA]);
     const arq = async (f: any) => (await arquivoI(emit, EMPRESA, 0, { inicio: hoje, fim: hoje, estoque: 'total', ...f }))!.split('\r\n');
     const [total, parcial] = [await arq({}), await arq({ estoque: 'parcial', produtos: [codPreto] })];
-    db.query = original;
+    classe.query = original;
     const de = (linhas: string[], reg: string, cod: string) => linhas.filter((l) => l.startsWith(reg + cod.padEnd(14)) && l.includes('LITE TESTE camisa - ')); // o código de barras é também o da camiseta, excluída (inativa)
     for (const [cod, nome, preco] of [['7891000315507', 'Azul', 5000], [codPreto, 'Preto', 6000]] as const) {
       const [p2, ...mais] = de(total, 'P2', cod);
@@ -967,6 +972,39 @@ async function limpar() {
   await db.query('DELETE FROM sys_usuarios WHERE id IN (?)', [ids]);
 }
 
+/** Banco pelo login (bmsoft.login_banco). No outro banco só lê: a sessão é montada aqui, sem a senha do usuário */
+async function bancoDoUsuario(admin: Navegador, novo: object) {
+  const [[l]]: any = await db.query('SELECT login, banco FROM bmsoft.login_banco WHERE banco <> ? ORDER BY login LIMIT 1', [BANCO_PADRAO]);
+  if (!l) return void console.log('Banco pelo login NÃO testado: todos os logins são do banco padrão.');
+  await admin.recusa(409, 'POST', '/usuarios', { ...novo, login: l.login.toUpperCase() }); // já diz outro banco
+
+  const [[u]]: any = await db.query(
+    `SELECT u.id, u.login, u.nivel, u.senha_hash, e.id AS empresa, e.grupo_id, COALESCE(NULLIF(e.nome_fantasia, ''), e.razao_social) AS nome
+       FROM ??.sys_usuarios u JOIN ??.sys_empresas e ON e.id = u.empresa_id WHERE u.login = ? AND u.ativo = 1`,
+    [l.banco, l.banco, l.login],
+  );
+  assert.ok(u, `${l.login} está em login_banco mas não no ${l.banco}`);
+  // Sem senha gravada, qualquer uma entraria (primeiro acesso): não tenta
+  if (String(u.senha_hash ?? '').trim()) {
+    const r = await new Navegador().chamar('POST', '/login', { login: ` ${l.login.toUpperCase()} `, senha: 'errada' });
+    assert.deepEqual([r.status, r.json.error], [401, 'Usuário/senha inválido(s).'], 'o login procura o usuário no banco dele');
+  }
+
+  const outro = new Navegador();
+  const sessao = { userId: u.id, userName: u.login, empresaId: u.empresa, empresaNome: u.nome, grupoId: u.grupo_id, role: u.nivel || 'user', isLoggedIn: true, dbConfig: { database: l.banco } };
+  outro.cookie = `bm_lite_sessao=${await sealData(sessao, { password: process.env.SESSION_SECRET! })}`;
+  const logins = async (banco: string, empresa: number) =>
+    ((await db.query("SELECT login FROM ??.sys_usuarios WHERE empresa_id = ? AND COALESCE(nivel, 'user') <> 'super' ORDER BY login", [banco, empresa])) as any)[0].map((x: any) => x.login).sort();
+  const [daqui, dela] = [await logins(BANCO_PADRAO, EMPRESA), await logins(l.banco, u.empresa)];
+  assert.notDeepEqual(daqui, dela);
+  // Chamadas ao mesmo tempo, cada uma no seu banco
+  await Promise.all(Array.from({ length: 20 }, async (_, i) => {
+    const lista = (await (i % 2 ? outro : admin).ok('GET', '/usuarios')).map((x: any) => x.login).sort();
+    assert.deepEqual(lista, i % 2 ? dela : daqui);
+  }));
+  for (const c of ['/painel', '/financ/painel', '/produtos', '/vendas', '/entradas', '/financ/receber/parcelas']) await outro.ok('GET', c);
+}
+
 async function main() {
   const [[e]]: any = await db.query('SELECT grupo_id FROM sys_empresas WHERE id = ?', [EMPRESA]);
   assert.equal(Number(e.grupo_id), 0, 'a empresa 0 saiu do grupo 0 (demonstração): o teste não grava em grupo de cliente');
@@ -995,6 +1033,8 @@ async function main() {
   const [[fora]]: any = await db.query('SELECT id FROM sys_usuarios WHERE empresa_id <> ? LIMIT 1', [EMPRESA]);
   if (fora) await admin.recusa(404, 'PUT', `/usuarios/${fora.id}`, { ...novo, login: 'lite.teste.invasao' });
   assert.ok((await admin.ok('GET', '/usuarios')).every((u: any) => u.nivel !== 'super' && !('senha_hash' in u)));
+
+  await bancoDoUsuario(admin, novo);
 
   // Usuário comum: entra, mas não vê nem altera as configurações
   await comum.ok('POST', '/login', { login: novo.login, senha });

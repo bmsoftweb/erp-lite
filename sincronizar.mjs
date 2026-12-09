@@ -65,7 +65,8 @@ const LISTA = {
   ],
   // Menu Fiscal do PAF-NFC-e, sem as mesas (a tela é daqui: components/MenuFiscal.tsx)
   'erp-pdv': ['lib/dataHora.ts', 'server/menuFiscal.ts'],
-  'erp-master': ['server/certificado.ts', ['src/utils/listas.ts', 'lib/listas.ts'], ['src/utils/cnpj.ts', 'lib/cnpj.ts']],
+  // banco e banco.test: o banco do ERP de cada login (bmsoft.login_banco), igual em todos os módulos adaptados
+  'erp-master': ['server/banco.ts', 'server/banco.test.ts', 'server/certificado.ts', ['src/utils/listas.ts', 'lib/listas.ts'], ['src/utils/cnpj.ts', 'lib/cnpj.ts']],
 };
 
 const REGISTRO = path.join(raiz, 'sincronizado.json'); // hash de cada cópia, para saber se alguém editou aqui

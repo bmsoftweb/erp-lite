@@ -4,7 +4,8 @@ import { masterPool as pool } from './db.js';
  * Baixa de estoque dos DF-e de venda (PAF-NFC-e: o registro E2 do Arquivo I mostra o estoque atualizado pelas vendas).
  * Grava no estoque do erp-estoque, no mesmo formato do lançamento dele (POST /movimento: est_estoque_movimentacoes +
  * est_estoque_saldo por lote e localização), então a venda aparece na tela de Movimento e no saldo de lá.
- * Cópia de erp-pdv/code/server/estoque.ts (só o import do pool muda): mudar lá também.
+ * Cópia de erp-pdv/code/server/estoque.ts: mudar lá também. Diferenças daqui: o import do pool e a reserva da produção
+ * (soltarReserva e dav_item_id), porque o PDV não fatura pedido.
  *
  * - Cada nota é um documento (referencia_tipo 'nfe_documento', referencia_id = nfe_documentos.id): baixar de novo a
  *   mesma nota não faz nada.
@@ -12,6 +13,8 @@ import { masterPool as pool } from './db.js';
  *   erp-estoque tira o CHECK chk_saldo_qtd), e o E2 sai com o sinal "-".
  * - Lote/localização: o saldo do produto com mais quantidade na filial; sem saldo, o primeiro lote ativo do produto (cria
  *   o lote "0" se não houver) na primeira localização física da filial. Filial sem localização: não baixa.
+ * - Item de pedido com reserva da produção (pcp_op_pedidos, do erp-producao): a nota solta a reserva e sai do lote
+ *   reservado; o que passar dela segue a regra acima. Cancelada a nota, o produto volta livre, sem refazer a reserva.
  * - Nota cancelada, rejeitada ou denegada que tinha baixado volta ao estoque (estornarCancelados), venha o cancelamento
  *   do caixa, do erp-vendas ou da tela do erp-nfe.
  * - custo_medio e estoque_valor por produto + variante + filial, na conta do erp-compras: a saída mantém o médio.
@@ -22,7 +25,7 @@ import { masterPool as pool } from './db.js';
 
 const REF = 'nfe_documento';
 
-export interface ItemBaixa { produto_id: number; variante_id?: number | null; quantidade: number }
+export interface ItemBaixa { produto_id: number; variante_id?: number | null; quantidade: number; dav_item_id?: number | null }
 
 async function localDoItem(c: any, empresa: number, it: ItemBaixa) {
   const variante = Number(it.variante_id) || 0;
@@ -101,6 +104,57 @@ async function mover(c: any, empresa: number, tipo: 'saida' | 'entrada', lote: n
   );
 }
 
+/**
+ * Solta a reserva que a produção fez para o item do pedido, até a quantidade da nota, e devolve de onde o produto sai.
+ * Os movimentos de reserva levam a referência pcp_op → a ordem, como os do erp-producao (server/reservas.ts de lá).
+ */
+async function soltarReserva(c: any, empresa: number, it: ItemBaixa, usuario: string, obs: string): Promise<{ lote_id: number; localizacao_id: number; preco_custo: unknown; q: number }[]> {
+  if (!it.dav_item_id) return [];
+  const variante = Number(it.variante_id) || null;
+  await c.query('SELECT id FROM cad_produtos WHERE id = ? FOR UPDATE', [it.produto_id]);
+  let ops: any[];
+  try {
+    [ops] = await c.query('SELECT id, op_id, reservado FROM pcp_op_pedidos WHERE dav_item_id = ? AND variante_id <=> ? AND reservado > 0 ORDER BY id FOR UPDATE', [it.dav_item_id, variante]);
+  } catch (e: any) {
+    if (e?.code === 'ER_NO_SUCH_TABLE') return []; // banco sem o módulo de Produção
+    throw e;
+  }
+  const saidas: { lote_id: number; localizacao_id: number; preco_custo: unknown; q: number }[] = [];
+  let falta = Number(it.quantidade);
+  for (const o of ops) {
+    const solta = casas(Math.min(falta, Number(o.reservado)), 4);
+    if (solta <= 0) break;
+    await c.query('UPDATE pcp_op_pedidos SET reservado = reservado - ? WHERE id = ?', [solta, o.id]);
+    falta = casas(falta - solta, 4);
+    const [locais]: any = await c.query(
+      `SELECT lote_id, localizacao_orig_id AS localizacao_id, SUM(IF(tipo = 'reserva', quantidade, -quantidade)) AS q FROM est_estoque_movimentacoes
+        WHERE empresa_id = ? AND produto_id = ? AND variante_id <=> ? AND referencia_tipo = 'pcp_op' AND referencia_id = ? AND tipo IN ('reserva', 'liberacao_reserva')
+        GROUP BY lote_id, localizacao_orig_id HAVING q > 0 ORDER BY MIN(id) FOR UPDATE`,
+      [empresa, it.produto_id, variante, o.op_id],
+    );
+    let resta = solta;
+    for (const l of locais) {
+      const [[s]]: any = await c.query(
+        'SELECT s.reservado, l.preco_custo FROM est_estoque_saldo s JOIN cad_produtos_lotes l ON l.id = s.lote_id WHERE s.lote_id = ? AND s.localizacao_id = ? FOR UPDATE',
+        [l.lote_id, l.localizacao_id],
+      );
+      // Reserva já solta à mão no erp-estoque: não solta de novo, e a saída segue a regra comum
+      const q = casas(Math.min(resta, Number(l.q), Number(s?.reservado ?? 0)), 4);
+      if (q <= 0) continue;
+      await c.query(
+        `INSERT INTO est_estoque_movimentacoes (empresa_id, tipo, lote_id, localizacao_orig_id, quantidade, referencia_tipo, referencia_id, produto_id, variante_id, usuario, observacao, date_insert)
+         VALUES (?, 'liberacao_reserva', ?, ?, ?, 'pcp_op', ?, ?, ?, ?, ?, NOW())`,
+        [empresa, l.lote_id, l.localizacao_id, q, o.op_id, it.produto_id, variante, (usuario || 'Sistema').slice(0, 100), obs],
+      );
+      await c.query('UPDATE est_estoque_saldo SET reservado = reservado - ?, date_update = NOW() WHERE lote_id = ? AND localizacao_id = ?', [q, l.lote_id, l.localizacao_id]);
+      saidas.push({ lote_id: l.lote_id, localizacao_id: l.localizacao_id, preco_custo: s.preco_custo, q });
+      resta = casas(resta - q, 4);
+      if (resta <= 0) break;
+    }
+  }
+  return saidas;
+}
+
 /** Saída (ou entrada, na NF-e de entrada) dos itens da nota, uma vez por nota, e estorno das notas que deixaram de valer */
 export async function baixarEstoque(empresa: number, docId: number, itens: ItemBaixa[], usuario: string, obs: string, tipo: 'saida' | 'entrada' = 'saida') {
   const c = await pool.getConnection();
@@ -110,8 +164,13 @@ export async function baixarEstoque(empresa: number, docId: number, itens: ItemB
     const [[ultimo]]: any = await c.query('SELECT tipo FROM est_estoque_movimentacoes WHERE referencia_tipo = ? AND referencia_id = ? ORDER BY id DESC LIMIT 1 FOR UPDATE', [REF, docId]);
     if (ultimo?.tipo !== tipo) {
       for (const it of itens) {
-        const q = Number(it.quantidade);
+        let q = Number(it.quantidade);
         if (!(q > 0)) continue;
+        for (const r of tipo === 'saida' ? await soltarReserva(c, empresa, it, usuario, obs) : []) {
+          await mover(c, empresa, tipo, r.lote_id, r.localizacao_id, r.q, r.preco_custo, docId, it.produto_id, Number(it.variante_id) || null, usuario, obs);
+          q = casas(q - r.q, 4);
+        }
+        if (q <= 0) continue;
         const l = await localDoItem(c, empresa, it);
         if (!l) {
           console.error(`Estoque: empresa ${empresa} sem localização física; a nota ${docId} não baixou o estoque.`);

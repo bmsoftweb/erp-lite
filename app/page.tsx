@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from '@/lib/nav';
-import { User, Lock, ArrowRight, Loader2, Eye, EyeOff, Layers, Sun, Moon } from 'lucide-react';
+import { User, Lock, ArrowRight, Loader2, Eye, EyeOff, Layers, Sun, Moon, ShoppingCart } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 import { AvisoErro } from '@/components/AvisoErro';
 import { Toggle } from '@/components/Toggle';
@@ -98,15 +98,54 @@ export default function LoginPage() {
       <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden flex-col p-12 bg-white dark:bg-stone-950 isolate">
         <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
           <svg
-            viewBox="0 0 380 470"
+            viewBox="0 0 440 440"
             aria-hidden="true"
-            className="absolute top-1/2 right-[6%] -translate-y-1/2 w-[min(440px,70%)] text-indigo-200 dark:text-indigo-400/25"
+            className="absolute top-1/2 right-[6%] -translate-y-1/2 w-[min(460px,72%)] text-indigo-200 dark:text-indigo-400/25"
           >
+            {/* Uma empresa inteira, no estilo do desenho do erp-producao; a máscara vaza janelas, portas e o texto da nota */}
+            <defs>
+              <mask id="fundo-vazados">
+                <rect width="440" height="440" fill="white" />
+                {Array.from({ length: 15 }, (_, n) => <rect key={n} x={178 + (n % 3) * 31} y={82 + Math.floor(n / 3) * 38} width={22} height={22} rx={3} />)}
+                <rect x="205" y="282" width="30" height="50" rx="3" />
+                <rect x="312" y="254" width="54" height="44" rx="4" />
+                <rect x="382" y="254" width="28" height="78" rx="3" />
+                <rect x="32" y="252" width="96" height="80" rx="3" />
+                {[[62, 42], [80, 42], [98, 26]].map(([y, w]) => <rect key={y} x={46} y={y} width={w} height={8} rx={4} />)}
+              </mask>
+              <mask id="fundo-nota">
+                <rect width="440" height="440" fill="white" />
+                <circle cx="112" cy="132" r="40" />
+              </mask>
+              <mask id="fundo-moeda">
+                <rect width="440" height="440" fill="white" />
+                <text x="112" y="147" textAnchor="middle" fontSize="42" fontWeight="900">$</text>
+              </mask>
+            </defs>
             <g fill="currentColor">
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                <rect key={i} x={30 + (i % 2) * 16} y={60 + i * 40} width={304} height={26} rx={4} opacity={0.35 + i * 0.07} />
+              {/* Fiscal e financeiro: nota, moeda e gráfico */}
+              <g mask="url(#fundo-nota)"><path mask="url(#fundo-vazados)" d="M30 48a8 8 0 0 1 8-8h46l22 22v76a8 8 0 0 1-8 8H38a8 8 0 0 1-8-8z" opacity={0.6} /></g>
+              <circle mask="url(#fundo-moeda)" cx="112" cy="132" r="33" opacity={0.9} />
+              {[150, 134, 112, 84].map((y, n) => <rect key={y} x={304 + n * 31} y={y} width={22} height={186 - y} rx={4} opacity={0.5 + n * 0.08} />)}
+              <path d="M304 124l36-20 28-22 42-42M386 38h26v26" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" opacity={0.75} />
+              {/* Estoque: depósito com caixas; a empresa; vendas: loja com toldo */}
+              <path mask="url(#fundo-vazados)" d="M12 332V226l68-38 68 38v106z" opacity={0.75} />
+              {[[42, 298], [82, 298], [62, 262]].map(([x, y]) => <rect key={x} x={x} y={y} width={36} height={32} rx={4} opacity={0.65} />)}
+              <path mask="url(#fundo-vazados)" d="M160 332V68a8 8 0 0 1 8-8h104a8 8 0 0 1 8 8v264z" opacity={0.95} />
+              <path mask="url(#fundo-vazados)" d="M298 332V232h126v100z" opacity={0.75} />
+              {[0, 1, 2, 3, 4].map((n) => <path key={n} d={`M${291 + n * 28} 198h28v30a14 14 0 0 1-28 0z`} opacity={n % 2 ? 0.55 : 1} />)}
+              <rect x="4" y="332" width="432" height="8" rx="4" opacity={0.9} />
+              {/* Compras: caminhão; cadastros: pessoas; e o carrinho do cliente */}
+              <g opacity={0.7}>
+                <path d="M30 356a5 5 0 0 1 5-5h78a5 5 0 0 1 5 5v42H30zM123 366h22l18 17v15h-40z" />
+                <circle cx="56" cy="402" r="11" /><circle cx="140" cy="402" r="11" />
+              </g>
+              {[208, 244, 280].map((x, n) => (
+                <path key={x} d={`M${x - 10} 364a10 10 0 1 0 20 0a10 10 0 1 0-20 0M${x - 15} 412v-17a15 15 0 0 1 30 0v17z`} opacity={n === 1 ? 0.9 : 0.6} />
               ))}
+              <rect x="10" y="414" width="420" height="10" rx="5" opacity={0.9} />
             </g>
+            <ShoppingCart x={334} y={350} width={64} height={64} strokeWidth={2.4} opacity={0.8} />
           </svg>
           <div className="absolute top-[15%] left-[10%] w-[280px] h-[280px] rounded-[40%] rotate-12 blur-3xl bg-indigo-100/70 dark:bg-indigo-500/10" />
           <div className="absolute bottom-[10%] right-[5%] w-[220px] h-[220px] rounded-[45%] -rotate-12 blur-2xl bg-blue-100/60 dark:bg-blue-500/10" />

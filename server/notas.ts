@@ -1,6 +1,7 @@
 import { brutoItem } from '../lib/totais.js';
 import crypto from 'crypto';
 import { Router } from 'express';
+import { refBanco } from './banco.js';
 import { masterPool as pool } from './db.js';
 import { empresaDa } from './empresa.js';
 import { ErroHttp, falha, rota } from './http.js';
@@ -46,7 +47,7 @@ const ENV = { nfe: { url: 'NFE_URL', segredo: 'NFE_SECRET', nome: 'emissor de NF
 
 /** Mesmo formato do criarToken do emissor de NF-e/emissor de NFS-e: base64url({uid, emp, exp}).assinatura */
 export function tokenPara(segredo: string, uid: number, emp: number, agoraMs = Date.now()): string {
-  const corpo = Buffer.from(JSON.stringify({ uid, emp, exp: agoraMs + 5 * 60_000 })).toString('base64url');
+  const corpo = Buffer.from(JSON.stringify({ uid: refBanco(uid), emp, exp: agoraMs + 5 * 60_000 })).toString('base64url');
   return `${corpo}.${crypto.createHmac('sha256', segredo).update(corpo).digest('base64url')}`;
 }
 
@@ -433,7 +434,7 @@ export async function emitirVenda(vendaId: unknown, empresa: number, uid: number
     // A natureza manda: sem "movimenta estoque" não mexe; NF-e de entrada (tpNF 0) dá entrada
     if (app === 'nfe' && nota?.id && Number(d.v.movimenta_estoque)) {
       try {
-        const [itens]: any = await pool.query('SELECT produto_id, variante_id, quantidade FROM ven_venda_itens WHERE venda_id = ?', [d.v.id]);
+        const [itens]: any = await pool.query('SELECT produto_id, variante_id, quantidade, dav_item_id FROM ven_venda_itens WHERE venda_id = ?', [d.v.id]);
         const [[u]]: any = await pool.query('SELECT login FROM sys_usuarios WHERE id = ?', [uid]);
         await baixarEstoque(empresa, Number(nota.id), itens, String(u?.login ?? ''), `Venda ${d.v.numero}`, Number(d.v.tipo_operacao) === 0 ? 'entrada' : 'saida');
       } catch (e) {
