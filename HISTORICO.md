@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.7 — 2026-12-09
+
+- Regiões passam a ser do grupo de empresas (`cad_regioes.grupo_id`): o cadastro de pessoas lista só as regiões do grupo e recusa região de outro grupo.
+
 ## 0.1.6 — 2026-12-09
 
 - Banco do ERP por login, igual ao Master e aos módulos do Pro: quem está em `bmsoft.login_banco` abre o banco dele; os demais, o banco padrão. O cadastro de usuários mantém a tabela (login único entre os bancos).

@@ -140,8 +140,8 @@ async function pessoaDaTela(b: any, grupo: number, id?: string) {
     if (!t) falha('Tipo de cliente não encontrado.');
   }
   if (p.regiao_id) {
-    const [[r]]: any = await pool.query('SELECT 1 FROM cad_regioes WHERE id = ?', [p.regiao_id]);
-    if (!r) falha('Região não encontrada.');
+    const [[r]]: any = await pool.query('SELECT 1 FROM cad_regioes WHERE id = ? AND grupo_id = ?', [p.regiao_id, grupo]);
+    if (!r) falha('Região não encontrada neste grupo de empresas.');
   }
   // cidade_id (critério das listas de preço do erp-estoque) sai do código IBGE
   const [[cidade]]: any = p.cidade_ibge ? await pool.query('SELECT id FROM cad_cidades WHERE codigo_ibge = ? LIMIT 1', [p.cidade_ibge]) : [[null]];
@@ -167,7 +167,7 @@ export function createPessoasRouter() {
 
   r.get('/pessoas/apoio', rota(async (_req, _res, s) => {
     const [tipos] = await pool.query('SELECT id, nome FROM cad_pessoas_tipos WHERE ativo = 1 ORDER BY nome');
-    const [regioes] = await pool.query('SELECT id, nome FROM cad_regioes WHERE ativo = 1 ORDER BY nome');
+    const [regioes] = await pool.query('SELECT id, nome FROM cad_regioes WHERE grupo_id = ? AND ativo = 1 ORDER BY nome', [grupoDa(s)]);
     const [vendedores] = await pool.query(
       'SELECT v.id, v.nome FROM cad_vendedores v JOIN sys_empresas e ON e.id = v.empresa_id WHERE e.grupo_id = ? AND v.ativo = 1 ORDER BY v.nome',
       [grupoDa(s)],
