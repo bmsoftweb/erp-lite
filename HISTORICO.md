@@ -2,6 +2,10 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.10 — 2026-12-10
+
+- Permissões do financeiro por perfil: só os perfis do grupo (perfis agora são de cada grupo no BM-Master); trazido do erp-financ.
+
 ## 0.1.9 — 2026-12-10
 
 - Janela de espera ao emitir a nota e nas ações do DAV que falam com a SEFAZ ou a prefeitura (`ProgressoModal`, vindo do erp-vendas; animação em `app/lite.css`).
