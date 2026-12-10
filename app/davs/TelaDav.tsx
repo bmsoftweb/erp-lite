@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Archive, Ban, Calculator, CheckCircle2, Copy, Eye, ExternalLink, FileCheck2, HandCoins, Minus, Pencil, Plus, Printer, Save, Search, Trash2, X, XCircle } from 'lucide-react';
+import { Archive, Ban, Calculator, CheckCircle2, Copy, Eye, ExternalLink, Factory, FileCheck2, HandCoins, Minus, Pencil, Plus, Printer, Save, Search, Trash2, X, XCircle } from 'lucide-react';
 import { useRefreshDaTela } from '@/components/LayoutApp';
 import { ListaCrm } from '@/components/ListaCrm';
 import { TelaCheia, SecaoCrm, GradeCampos, Campo, INPUT_CLASS } from '@/components/FormCrm';
@@ -31,7 +31,8 @@ const DOC: Record<string, string> = { nfe: 'NF-e', nfce: 'NFC-e', nfse: 'NFS-e' 
 /** Totais do /api/calcular do emissor de NF-e que vale mostrar */
 const IMPOSTOS: [string, string][] = [['vICMS', 'ICMS'], ['vST', 'ICMS ST'], ['vFCP', 'FCP'], ['vIPI', 'IPI'], ['vPIS', 'PIS'], ['vCOFINS', 'COFINS'], ['vIBSUF', 'IBS UF'], ['vIBSMun', 'IBS Mun.'], ['vCBS', 'CBS'], ['vICMSUFDest', 'DIFAL UF destino']];
 
-interface Item { pedido?: number; variante_id?: number | null; iat?: string | null; produto_id: number; descricao: string; unidade: string; quantidade: string | number; preco_unitario: string | number; valor_desconto: string | number; total?: string }
+/** producao: o que coube às OPs vivas do erp-producao (o item não sai, não troca de variante nem fica com menos) */
+interface Item { producao?: { quantidade: number; ops: string } | null; pedido?: number; variante_id?: number | null; iat?: string | null; produto_id: number; descricao: string; unidade: string; quantidade: string | number; preco_unitario: string | number; valor_desconto: string | number; total?: string }
 /** Na venda, cada pagamento leva o intermediador e, se houver, CNPJ transacional/UF e bandeira/autorização do cartão (PAF-NFC-e, Requisito XI) */
 interface Parcela {
   vencimento: string; forma_pagamento: string; valor: string | number;
@@ -294,7 +295,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
       const dav: Dav = { ...d, prevenda: !!d.prevenda_senha, observacoes: d.observacoes ?? '', informacoes_complementares: d.informacoes_complementares ?? '', vendedor_id: d.vendedor_id ?? '', condicao_pagamento_id: d.condicao_pagamento_id ?? '', conta_boleto_id: d.conta_boleto_id ?? '' };
       if (copia) {
         const hoje = hojeIso();
-        Object.assign(dav, { id: undefined, numero: undefined, status: undefined, origem: undefined, log: [], prevenda_senha: null, data_emissao: hoje, validade: tipo === 'orcamento' ? somarDias(hoje, apoio?.validadeDias ?? 7) : null, parcelas: [] });
+        Object.assign(dav, { id: undefined, numero: undefined, status: undefined, origem: undefined, log: [], prevenda_senha: null, itens: dav.itens.map((i) => ({ ...i, producao: null })), data_emissao: hoje, validade: tipo === 'orcamento' ? somarDias(hoje, apoio?.validadeDias ?? 7) : null, parcelas: [] });
       }
       setForm(dav);
     } catch (e: any) {
@@ -581,7 +582,13 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
                   <tbody>
                     {form.itens.map((it, i) => (
                       <tr key={i} className="[&>td]:px-2 [&>td]:py-1 [&>td]:border-b [&>td]:border-r [&>td]:border-stone-200 dark:[&>td]:border-stone-800">
-                        <td className="text-right text-stone-500">{i + 1}</td>
+                        <td className="text-right text-stone-500">
+                          {it.producao ? (
+                            <span className="inline-flex items-center gap-1 text-lime-700 dark:text-lime-400" title={`Em produção: OP ${it.producao.ops}`} data-dica-desc={`${qtd(it.producao.quantidade)} ${it.unidade} nas ordens. O item não sai do pedido, não troca de variante e não fica com menos que isso.`}>
+                              <Factory className="w-3.5 h-3.5" />{i + 1}
+                            </span>
+                          ) : i + 1}
+                        </td>
                         <td title={it.pedido ? `Pedido ${numDav(it.pedido)}` : undefined}>{/* Com o PAF-NFC-e a descrição é a do cadastro (Requisito VIII); filial sem PAF pode mudar */}
                           <input value={it.descricao} maxLength={120} disabled={pafUf !== null || !editavel} onFocus={sel} onChange={(e) => mudaItem(i, 'descricao', e.target.value)} title={pafUf !== null ? 'Descrição do cadastro do produto' : 'Descrição que vai na nota'} className={INPUT_CLASS} /></td>
                         <td className="text-center">{it.unidade}</td>
@@ -589,7 +596,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
                           <NumberField value={it.quantidade} scale={4} onChange={(v) => mudaItem(i, 'quantidade', v)} className={INPUT_CLASS + (editavel && !itensFixos ? ' !pl-7 !pr-7' : '')} />
                           {editavel && !itensFixos && (
                             <>
-                              <button type="button" tabIndex={-1} title="Diminuir 1" disabled={Number(it.quantidade) <= 1} onClick={() => mudaItem(i, 'quantidade', (Number(it.quantidade) - 1).toFixed(4))} className={BOTAO_QTD + ' left-1'}>
+                              <button type="button" tabIndex={-1} title="Diminuir 1" disabled={Number(it.quantidade) - 1 < Math.max(1, it.producao?.quantidade ?? 0)} onClick={() => mudaItem(i, 'quantidade', (Number(it.quantidade) - 1).toFixed(4))} className={BOTAO_QTD + ' left-1'}>
                                 <Minus className="w-3 h-3" />
                               </button>
                               <button type="button" tabIndex={-1} title="Aumentar 1" onClick={() => mudaItem(i, 'quantidade', (Number(it.quantidade) + 1).toFixed(4))} className={BOTAO_QTD + ' right-1'}>
@@ -607,7 +614,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
                         )}
                         {editavel && !itensFixos && (
                           <td className="text-center">
-                            <button type="button" title="Remover item" onClick={() => setConfirma({ titulo: 'Remover item', mensagem: `Remover “${it.descricao}” da lista?`, rotulo: 'Remover', perigo: true, acao: async () => (setConfirma(null), muda('itens', form.itens.filter((_, k) => k !== i))) })} className="p-1 rounded text-stone-400 hover:text-rose-600 cursor-pointer">
+                            <button type="button" title={it.producao ? 'Remover item: não disponível' : 'Remover item'} data-dica-desc={it.producao ? `Está na OP ${it.producao.ops}` : undefined} disabled={!!it.producao} onClick={() => setConfirma({ titulo: 'Remover item', mensagem: `Remover “${it.descricao}” da lista?`, rotulo: 'Remover', perigo: true, acao: async () => (setConfirma(null), muda('itens', form.itens.filter((_, k) => k !== i))) })} className="p-1 rounded text-stone-400 hover:text-rose-600 cursor-pointer disabled:text-stone-200 dark:disabled:text-stone-700 disabled:cursor-default disabled:hover:text-stone-200">
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </td>

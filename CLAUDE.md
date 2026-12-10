@@ -22,9 +22,11 @@ Modelo 1 (Vite + React + Express), a partir do erp-financ.
   id leva `bancoAtual()` na chave; id mandado a outro app vai com `refBanco`. O cadastro de usuários mantém a tabela
   (`registrarLogin`). O cron dos 180 dias só vê o banco padrão.
 - `lib/menu.ts` é a fonte única do menu, títulos, atalhos do Painel e telas em construção (`fase`): tirar `fase` ao entregar.
-- `npm run teste -- <porta>`: ponta a ponta pela API com o servidor rodando. **Grava** na empresa 0 (demonstração) do banco do
-  `.env` e apaga o que criou (usuários `lite.teste.*`, cadastros `LITE TESTE%`, as vendas e o financeiro deles). Para antes de gravar se a empresa 0 não
-  estiver no grupo 0.
+- `npm run teste -- <porta>`: ponta a ponta pela API com o servidor rodando. **Grava** no banco de testes `bmerp_999999`, empresa 9991
+  (demonstração), e apaga o que criou (usuários `lite.teste.*` e as linhas deles no `bmsoft.login_banco`, cadastros `LITE TESTE%`, as vendas e o
+  financeiro deles). O servidor acha o banco pelo login, então o `MYSQL_DATABASE` do `.env` tem de ser outro. Para antes de gravar se o grupo da empresa
+  não for de demonstração. A instância com os emissores de mentira sobe numa porta fora do mapa de portas (ex.: 3996), nunca na de outro app.
+  A nota e o ciclo completo só rodam com a 9991 cadastrada como emitente no erp-nfe desse banco.
 - `server/acessoLogin.ts` (do erp-financ) é o do login e respeita o `nivel`. `server/acessoErp.ts` (do erp-estoque) serve só
   às consultas do PAF: o `abrirSessao` dele faz todo usuário virar admin, não usar.
 - Cadastros são do grupo (`grupoDa`); estoque, vendedores e planos são da empresa (`empresaDa`).

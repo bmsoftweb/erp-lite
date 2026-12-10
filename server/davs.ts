@@ -299,6 +299,38 @@ export async function senhaPrevenda(c: PoolConnection, empresa: number, ligado: 
   }
 }
 
+/**
+ * Itens do pedido nas ordens de produção vivas do erp-producao (pcp_op_pedidos, só leitura): quanto coube às OPs e os números delas.
+ * Banco sem o módulo de Produção = nenhum.
+ */
+export async function emProducao(c: Pick<PoolConnection, 'query'>, davId: number): Promise<Map<number, { quantidade: number; ops: string }>> {
+  try {
+    const [l]: any = await c.query(
+      `SELECT x.dav_item_id, SUM(x.quantidade) AS quantidade, GROUP_CONCAT(DISTINCT o.numero ORDER BY o.numero SEPARATOR ', ') AS ops
+         FROM pcp_op_pedidos x JOIN pcp_ops o ON o.id = x.op_id JOIN ven_dav_itens i ON i.id = x.dav_item_id
+        WHERE i.dav_id = ? AND o.status <> 'cancelada' GROUP BY x.dav_item_id`, [davId]);
+    return new Map(l.map((x: any) => [x.dav_item_id, { quantidade: Number(x.quantidade), ops: x.ops }]));
+  } catch (e: any) {
+    if (e?.code === 'ER_NO_SUCH_TABLE') return new Map();
+    throw e;
+  }
+}
+
+/** O item que já tem OP não sai do pedido, não troca de produto nem de variante e não fica com menos do que coube às ordens */
+async function conferirProducao(c: PoolConnection, davId: number, linhas: any[]) {
+  const em = await emProducao(c, davId);
+  if (!em.size) return;
+  const [antes]: any = await c.query('SELECT id, item, variante_id FROM ven_dav_itens WHERE id IN (?)', [[...em.keys()]]);
+  for (const a of antes) {
+    const { quantidade, ops } = em.get(a.id)!;
+    const op = `O item ${a.item} está na OP ${ops}`;
+    const l = linhas.find((x) => x.id === a.id);
+    if (!l) falha(`${op}: não pode sair do pedido nem trocar de produto. Cancele antes a OP no BM-Produção.`, 409);
+    if ((l.variante_id ?? null) !== (a.variante_id ?? null)) falha(`${op}: a variante não pode mudar.`, 409);
+    if (l.quantidade < quantidade - 0.00005) falha(`${op} com ${quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 4 })}: a quantidade não pode ficar abaixo disso.`, 409);
+  }
+}
+
 export async function davAberto(c: PoolConnection, id: unknown, empresa: number) {
   const [[d]]: any = await c.query('SELECT * FROM ven_davs WHERE id = ? AND empresa_id = ? FOR UPDATE', [id, empresa]);
   if (!d) falha('Registro não encontrado.', 404);
@@ -367,7 +399,9 @@ export function createDavsRouter() {
       [req.params.id, empresaDa(s)],
     );
     if (!d) falha('Registro não encontrado.', 404);
-    const [itens] = await pool.query('SELECT i.*, p.iat FROM ven_dav_itens i JOIN cad_produtos p ON p.id = i.produto_id WHERE i.dav_id = ? AND i.cancelado = 0 ORDER BY i.item', [d.id]);
+    const [itens]: any = await pool.query('SELECT i.*, p.iat FROM ven_dav_itens i JOIN cad_produtos p ON p.id = i.produto_id WHERE i.dav_id = ? AND i.cancelado = 0 ORDER BY i.item', [d.id]);
+    const em = d.tipo === 'pedido' ? await emProducao(pool, d.id) : new Map();
+    for (const i of itens) i.producao = em.get(i.id) ?? null;
     const [parcelas] = await pool.query('SELECT * FROM ven_dav_parcelas WHERE dav_id = ? ORDER BY numero', [d.id]);
     const [log] = await pool.query(
       `SELECT l.tipo, l.item, l.descricao, l.unidade, l.quantidade, l.preco_unitario, u.login AS usuario,
@@ -435,6 +469,7 @@ export function createDavsRouter() {
       validadeOk(cabecalho.validade, d.data_emissao);
       await c.query('UPDATE ven_davs SET ? WHERE id = ?', [cabecalho, d.id]);
       await logItens(c, d.id, Array.isArray(req.body?.itens) ? req.body.itens : [], linhas, s.userId ?? null, paf);
+      await conferirProducao(c, d.id, linhas);
       await gravarFilhos(c, d.id, linhas, linhasParcelas);
     });
   }));

@@ -124,7 +124,7 @@ export const AJUSTES = {
 
   'app/davs/TelaDav.tsx': [
     // Variação: a pesquisa devolve o id "produto-variação"
-    ['interface Item { pedido?: number;', 'interface Item { pedido?: number; variante_id?: number | null;'],
+    ['pedido?: number; iat?: string | null; produto_id: number;', 'pedido?: number; variante_id?: number | null; iat?: string | null; produto_id: number;'],
     ['              setPesquisa(null);\n              muda(', "              setPesquisa(null);\n              const [produto_id, variante_id = null] = String(p.id).split('-').map(Number);\n              muda("],
     ['{ produto_id: p.id, iat: p.iat,', '{ produto_id, variante_id, iat: p.iat,'],
 

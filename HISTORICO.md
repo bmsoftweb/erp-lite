@@ -2,6 +2,11 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.8 — 2026-12-10
+
+- Pedido com item em produção (erp-producao): o item ligado a uma OP não cancelada aparece com o ícone da fábrica e o número da OP, não sai do pedido, não troca de variante e não fica com menos do que coube às ordens (vindo do erp-vendas).
+- Teste de ponta a ponta passa a gravar no banco bmerp_999999, empresa 9991 de demonstração, entrando pelo login como em produção.
+
 ## 0.1.7 — 2026-12-09
 
 - Regiões passam a ser do grupo de empresas (`cad_regioes.grupo_id`): o cadastro de pessoas lista só as regiões do grupo e recusa região de outro grupo.

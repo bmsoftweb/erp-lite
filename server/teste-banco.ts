@@ -1,5 +1,6 @@
 /**
- * Teste de ponta a ponta contra o servidor rodando e o banco do .env, sempre na empresa 0 (demonstração).
+ * Teste de ponta a ponta contra o servidor rodando, no banco de testes (BANCO, abaixo) e numa empresa de demonstração dele.
+ * O servidor acha o banco pelo login (bmsoft.login_banco), como em produção: o MYSQL_DATABASE do .env tem de ser outro.
  * Uso: npm run teste -- <porta>
  * Cria os próprios usuários (lite.teste.*) e cadastros (nome com LITE TESTE) e os apaga no fim. Não altera o certificado; a conta de e-mail só é testada
  * se a empresa não tiver nenhuma.
@@ -15,14 +16,17 @@ import http from 'node:http';
 import bcrypt from 'bcryptjs';
 import { sealData } from 'iron-session';
 import mysql from 'mysql2/promise';
-import { BANCO_PADRAO } from './banco.js';
+import { BANCO_PADRAO, comBanco, lerRef } from './banco.js';
 import { somarDias } from './datas.js';
 import { masterPool as db, transacao } from './db.js';
 import { dataHoraSql } from '../lib/dataHora.js';
 import { arquivoI } from './menuFiscal.js';
 import { codigoItem } from './variacaoVenda.js';
 
-const EMPRESA = 0;
+// Banco de testes, com login pelo bmsoft.login_banco (os usuários lite.teste.* entram lá), e empresa de demonstração dele
+const BANCO = 'bmerp_999999';
+const EMPRESA = 9991;
+let GRUPO = -1; // o da EMPRESA, lido em grupoDemonstracao
 const porta = Number(process.argv[2]) || 3000;
 const senha = crypto.randomBytes(12).toString('base64url');
 
@@ -52,10 +56,15 @@ class Navegador {
 
 const MARCA = 'LITE TESTE%';
 
+/** O teste só grava em grupo de demonstração, nunca no de um cliente */
+async function grupoDemonstracao(): Promise<number> {
+  const [[e]]: any = await db.query('SELECT e.grupo_id, g.nome FROM sys_empresas e JOIN sys_grupos g ON g.id = e.grupo_id WHERE e.id = ?', [EMPRESA]);
+  assert.ok(/DEMONSTRA/i.test(e?.nome ?? ''), `a empresa ${EMPRESA} do ${BANCO} não está num grupo de demonstração: o teste não grava em grupo de cliente`);
+  return (GRUPO = e.grupo_id);
+}
+
 async function limparCadastros() {
-  const [[e]]: any = await db.query('SELECT grupo_id FROM sys_empresas WHERE id = ?', [EMPRESA]);
-  const g = e.grupo_id;
-  assert.equal(Number(g), 0, 'a empresa 0 saiu do grupo 0 (demonstração): o teste não grava em grupo de cliente');
+  const g = await grupoDemonstracao();
   const ids = async (sql: string, p: unknown[]) => ((await db.query(sql, p)) as any)[0].map((x: any) => x.id);
   const produtos = await ids('SELECT id FROM cad_produtos WHERE grupo_id = ? AND nome LIKE ?', [g, MARCA]);
   if (produtos.length) {
@@ -120,14 +129,14 @@ const SERIE = 899;
 function emissor() {
   const recebidos: any[] = [];
   let resposta = 'autorizada';
-  const srv = http.createServer(async (req, res) => {
+  const srv = http.createServer((req, res) => comBanco(BANCO, async () => {
     let corpo = '';
     for await (const p of req) corpo += p;
     const b = JSON.parse(corpo || '{}');
-    const { emp } = JSON.parse(Buffer.from(String(req.headers.authorization).split(' ')[1].split('.')[0], 'base64url').toString());
+    const { emp, uid } = JSON.parse(Buffer.from(String(req.headers.authorization).split(' ')[1].split('.')[0], 'base64url').toString());
     const devolver = (x: unknown) => (res.setHeader('Content-Type', 'application/json'), res.end(JSON.stringify(x)));
     recebidos.push({ url: req.url, ...b });
-    if (emp !== EMPRESA) return (res.statusCode = 403), devolver({ error: 'emitente errado' });
+    if (emp !== EMPRESA || lerRef(uid).banco !== BANCO) return (res.statusCode = 403), devolver({ error: 'emitente ou banco errado' });
     if (req.url === '/api/emitir') {
       if (!['autorizada', 'contingencia'].includes(resposta)) return devolver({ situacao: resposta, cStat: 999, motivo: 'Teste' });
       const numero = Number(b.referencia.split('-')[1]);
@@ -149,7 +158,7 @@ function emissor() {
     if (req.url === '/api/assinar-menu-fiscal') return devolver({ xml: b.xml });
     res.statusCode = 404;
     devolver({ error: 'não existe' });
-  });
+  }));
   return { srv, recebidos, responder: (r: string) => (resposta = r) };
 }
 
@@ -184,7 +193,7 @@ async function limparFinanceiro() {
     for (const id of movimentos) await apagar('fin_movimentos', 'id', [id]);
     await apagar('fin_pessoas_financeiro', 'pessoa_id', pessoas);
     // Sem título, o Consumidor final foi criado pelo teste
-    await c.query("DELETE p FROM cad_pessoas p WHERE p.grupo_id = 0 AND p.codigo = 'CONSUMIDOR' AND NOT EXISTS (SELECT 1 FROM fin_receber_titulos t WHERE t.pessoa_id = p.id)");
+    await c.query("DELETE p FROM cad_pessoas p WHERE p.grupo_id = ? AND p.codigo = 'CONSUMIDOR' AND NOT EXISTS (SELECT 1 FROM fin_receber_titulos t WHERE t.pessoa_id = p.id)", [GRUPO]);
     await apagar('fin_baixa_lotes', 'conta_financeira_id', contas);
     await apagar('fin_transferencias', 'conta_origem_id', contas);
     await apagar('fin_transferencias', 'conta_destino_id', contas);
@@ -202,7 +211,7 @@ async function financeiro(n: Navegador) {
   const F = '/financ';
   const [[{ hoje }]]: any = await db.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje");
   const [[par]]: any = await db.query('SELECT * FROM fin_parametros WHERE empresa_id = ?', [EMPRESA]);
-  assert.ok(par?.centro_custo_padrao_id && par.conta_quebra_caixa_id, 'a empresa 0 precisa dos parâmetros do financeiro');
+  assert.ok(par?.centro_custo_padrao_id && par.conta_quebra_caixa_id, `a empresa ${EMPRESA} precisa dos parâmetros do financeiro`);
   assert.deepEqual([Number(par.multa_pct), Number(par.juros_mes_pct), par.carencia_dias, Number(par.desconto_pct), par.modo_imputacao, par.periodo_fechado_ate], [2, 1, 0, 0, 'proporcional', null], 'o exemplo numérico conta com os encargos padrão');
   const { id: idComum } = await n.ok('POST', '/usuarios', { nome: 'Caixa', login: 'lite.teste.caixa', senha, nivel: 'user', ativo: true });
   const comum = new Navegador();
@@ -349,7 +358,7 @@ async function cadastrosEEstoque(n: Navegador, grupo: number) {
   // Produto
   const gruposTrib = await n.ok('GET', '/fiscal?tipo=grupos');
   const [[ncm]]: any = await db.query('SELECT ncm FROM fis_ncm LIMIT 1');
-  assert.ok(gruposTrib.length && ncm, 'a empresa 0 precisa de grupo tributário e da tabela de NCM');
+  assert.ok(gruposTrib.length && ncm, `a empresa ${EMPRESA} precisa de grupo tributário e da tabela de NCM`);
   const base = {
     nome: 'LITE TESTE camiseta', sku: '', descricao: '', tipo_produto: 'variacao_atributo', categoria_id: sub.id, marca_id: marca.id, unidade_id: un.id, preco_custo: 10, preco_venda: 50, ativo: 1,
     controla_lote: 0, atributos_selecionados: [], codigo_barras: '', ncm: ncm.ncm, cest: '2800100', iat: 'A', ippt: 'T', servico: 0, sem_gtin: true,
@@ -361,7 +370,7 @@ async function cadastrosEEstoque(n: Navegador, grupo: number) {
     if (r.status === 200) { prod = r.json; break; }
     assert.match(r.json.error, /incompleto/); // grupo de demonstração sem os dados da nota
   }
-  assert.ok(prod, 'nenhum grupo tributário completo na empresa 0');
+  assert.ok(prod, `nenhum grupo tributário completo na empresa ${EMPRESA}`);
   assert.match(prod.sku, /^SKU-\d+$/);
   await n.recusa(409, 'DELETE', `/categorias/${sub.id}`);
   await n.recusa(409, 'DELETE', `/marcas/${marca.id}`);
@@ -441,7 +450,7 @@ async function cadastrosEEstoque(n: Navegador, grupo: number) {
 async function vendas(n: Navegador) {
   const [[pf]]: any = await db.query('SELECT paf_uf FROM sys_empresas WHERE id = ?', [EMPRESA]);
   const paf = !!pf.paf_uf;
-  const [[g]]: any = await db.query('SELECT id FROM fis_grupos_tributarios WHERE grupo_id = 0 AND ativo = 1 AND cst_icms IS NOT NULL AND csosn = 102 AND cst_ibscbs = 000 LIMIT 1');
+  const [[g]]: any = await db.query('SELECT id FROM fis_grupos_tributarios WHERE grupo_id = ? AND ativo = 1 AND cst_icms IS NOT NULL AND csosn = 102 AND cst_ibscbs = 000 LIMIT 1', [GRUPO]);
   const [[ncm]]: any = await db.query('SELECT ncm FROM fis_ncm LIMIT 1');
   const un = await n.ok('POST', '/unidades', { sigla: 'ZZLV', nome: 'LITE TESTE unidade venda', tipo: 'unidade' });
   const cor = await n.ok('POST', '/atributos', { nome: 'LITE TESTE cor venda', valores: [{ valor: 'Azul' }, { valor: 'Preto' }] });
@@ -678,15 +687,15 @@ async function vendas(n: Navegador) {
 /** Entradas dos fornecedores LITE TESTE, com os vínculos de produto. Depois do financeiro (o título aponta para a nota) */
 async function limparCompras() {
   await db.query('DELETE FROM com_entradas WHERE empresa_id = ? AND emitente_nome LIKE ?', [EMPRESA, MARCA]);
-  await db.query('DELETE v FROM com_produtos_fornecedores v JOIN cad_pessoas p ON p.id = v.pessoa_id WHERE v.grupo_id = 0 AND p.grupo_id = 0 AND p.nome LIKE ?', [MARCA]);
+  await db.query('DELETE v FROM com_produtos_fornecedores v JOIN cad_pessoas p ON p.id = v.pessoa_id WHERE v.grupo_id = ? AND p.grupo_id = ? AND p.nome LIKE ?', [GRUPO, GRUPO, MARCA]);
 }
 
 /** Fase 5: nota de entrada. Depois das vendas e do financeiro (usa a unidade, o atributo e o caixa deles). Nunca chama a SEFAZ */
 async function compras(n: Navegador) {
   const [[emp]]: any = await db.query("SELECT cnpj, paf_uf, DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje FROM sys_empresas WHERE id = ?", [EMPRESA]);
   const { hoje } = emp;
-  const [[un]]: any = await db.query("SELECT id FROM cad_produtos_unidades_medida WHERE grupo_id = 0 AND nome = 'LITE TESTE unidade venda'");
-  const [[modelo]]: any = await db.query("SELECT ncm, grupo_tributario_id FROM cad_produtos WHERE grupo_id = 0 AND nome = 'LITE TESTE camisa'");
+  const [[un]]: any = await db.query("SELECT id FROM cad_produtos_unidades_medida WHERE grupo_id = ? AND nome = 'LITE TESTE unidade venda'", [GRUPO]);
+  const [[modelo]]: any = await db.query("SELECT ncm, grupo_tributario_id FROM cad_produtos WHERE grupo_id = ? AND nome = 'LITE TESTE camisa'", [GRUPO]);
   const cor = (await n.ok('GET', '/atributos')).find((a: any) => a.nome === 'LITE TESTE cor venda');
   const base = `789${crypto.randomInt(100_000_000, 999_999_999)}`;
   const gtin = base + ((10 - ([...base].reduce((t, d, i) => t + Number(d) * (i % 2 ? 3 : 1), 0) % 10)) % 10);
@@ -799,7 +808,7 @@ const PORTA_BANCOS = 3997;
 function bancosFalso(conta: number) {
   const recebidos: any[] = [];
   const pix = new Map<string, any>();
-  const srv = http.createServer(async (req, res) => {
+  const srv = http.createServer((req, res) => comBanco(BANCO, async () => {
     let corpo = '';
     for await (const p of req) corpo += p;
     const b = JSON.parse(corpo || '{}');
@@ -807,7 +816,8 @@ function bancosFalso(conta: number) {
     recebidos.push({ url, ...b });
     const devolver = (x: object) => (res.setHeader('Content-Type', 'application/json'), res.end(JSON.stringify({ success: true, ...x })));
     const [corpoToken, assinatura] = String(req.headers.authorization).split(' ')[1].split('.');
-    if (JSON.parse(Buffer.from(corpoToken, 'base64url').toString()).emp !== EMPRESA || !assinatura) return (res.statusCode = 403), devolver({ success: false, error: 'empresa errada' });
+    const tok = JSON.parse(Buffer.from(corpoToken, 'base64url').toString());
+    if (tok.emp !== EMPRESA || lerRef(tok.uid).banco !== BANCO || !assinatura) return (res.statusCode = 403), devolver({ success: false, error: 'empresa errada' });
     if (url === '/boletos') {
       const [r]: any = await db.query('INSERT INTO ban_boletos SET ?, data_emissao = CURDATE(), criado_em = NOW()', [{
         empresa_id: EMPRESA, conta_id: conta, referencia: b.referencia, canal: 'api', situacao: 'registrado', seu_numero: 'TESTE', data_vencimento: b.dataVencimento, valor: b.valor,
@@ -833,7 +843,7 @@ function bancosFalso(conta: number) {
     if (x) return devolver({ cobranca: x });
     res.statusCode = 404;
     devolver({ success: false, error: 'não existe' });
-  });
+  }));
   return { srv, recebidos, pix };
 }
 
@@ -855,11 +865,12 @@ async function limparBancos(quando: 'antes' | 'depois') {
 async function ciclo(n: Navegador) {
   const [[emp]]: any = await db.query("SELECT paf_uf, DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje FROM sys_empresas WHERE id = ?", [EMPRESA]);
   const { hoje } = emp;
-  const umId = async (sql: string) => ((await db.query(sql, [EMPRESA])) as any)[0][0].id as number;
+  const umId = async (sql: string) => ((await db.query(sql, [GRUPO])) as any)[0][0]?.id as number;
   const cliente = await umId("SELECT p.id FROM cad_pessoas p WHERE p.grupo_id = ? AND p.nome = 'LITE TESTE cliente venda'");
+  if (!cliente) return void console.log('Ciclo NÃO testado: o cliente dele nasce no teste da emissão, que não rodou.');
   const fornecedor = await umId("SELECT p.id FROM cad_pessoas p WHERE p.grupo_id = ? AND p.nome = 'LITE TESTE fornecedor'");
   const nat = await umId("SELECT id FROM ven_naturezas_operacao WHERE empresa_id = ? AND descricao = 'LITE TESTE venda'");
-  const [[modelo]]: any = await db.query("SELECT ncm, grupo_tributario_id, unidade_id FROM cad_produtos WHERE grupo_id = 0 AND nome = 'LITE TESTE camisa'");
+  const [[modelo]]: any = await db.query("SELECT ncm, grupo_tributario_id, unidade_id FROM cad_produtos WHERE grupo_id = ? AND nome = 'LITE TESTE camisa'", [GRUPO]);
   const painel = async () => {
     const [o, f] = [await n.ok('GET', '/painel'), await n.ok('GET', '/financ/painel')];
     return [o.vendas.hoje, o.vendas.mes, o.vendas.qtd_hoje, o.vendas.pendentes.pedidos, o.estoque.valor, o.estoque.com_estoque, f.receber.total, f.pagar.total].map(Number);
@@ -965,17 +976,25 @@ async function limpar() {
   await limparCompras();
   await limparVendas();
   await limparCadastros();
+  await db.query("DELETE FROM bmsoft.login_banco WHERE login LIKE 'lite.teste.%' AND banco = ?", [BANCO]);
   const [l]: any = await db.query("SELECT id FROM sys_usuarios WHERE login LIKE 'lite.teste.%' AND empresa_id = ?", [EMPRESA]);
   const ids = l.map((x: any) => x.id);
   if (!ids.length) return;
-  await db.query('DELETE FROM sys_usuarios_empresas WHERE usuario_id IN (?)', [ids]);
+  // rel_relatorios: os relatórios que o Pro grava por usuário (o banco de testes tem a chave estrangeira)
+  for (const t of ['sys_usuarios_empresas', 'sys_usuarios_modulos', 'rel_relatorios']) await db.query(`DELETE FROM ${t} WHERE usuario_id IN (?)`, [ids]);
   await db.query('DELETE FROM sys_usuarios WHERE id IN (?)', [ids]);
 }
 
-/** Banco pelo login (bmsoft.login_banco). No outro banco só lê: a sessão é montada aqui, sem a senha do usuário */
+/**
+ * Banco pelo login (bmsoft.login_banco): o teste roda no BANCO e compara com um usuário do banco padrão (fora da tabela).
+ * No padrão só lê: a sessão é montada aqui, sem a senha do usuário.
+ */
 async function bancoDoUsuario(admin: Navegador, novo: object) {
-  const [[l]]: any = await db.query('SELECT login, banco FROM bmsoft.login_banco WHERE banco <> ? ORDER BY login LIMIT 1', [BANCO_PADRAO]);
-  if (!l) return void console.log('Banco pelo login NÃO testado: todos os logins são do banco padrão.');
+  const [[l]]: any = await db.query(
+    "SELECT u.login, ? AS banco FROM ??.sys_usuarios u WHERE u.ativo = 1 AND COALESCE(u.nivel, 'user') <> 'super' AND NOT EXISTS (SELECT 1 FROM bmsoft.login_banco b WHERE b.login = u.login) ORDER BY u.login LIMIT 1",
+    [BANCO_PADRAO, BANCO_PADRAO],
+  );
+  if (!l) return void console.log('Banco pelo login NÃO testado: nenhum usuário ativo no banco padrão.');
   await admin.recusa(409, 'POST', '/usuarios', { ...novo, login: l.login.toUpperCase() }); // já diz outro banco
 
   const [[u]]: any = await db.query(
@@ -995,7 +1014,7 @@ async function bancoDoUsuario(admin: Navegador, novo: object) {
   outro.cookie = `bm_lite_sessao=${await sealData(sessao, { password: process.env.SESSION_SECRET! })}`;
   const logins = async (banco: string, empresa: number) =>
     ((await db.query("SELECT login FROM ??.sys_usuarios WHERE empresa_id = ? AND COALESCE(nivel, 'user') <> 'super' ORDER BY login", [banco, empresa])) as any)[0].map((x: any) => x.login).sort();
-  const [daqui, dela] = [await logins(BANCO_PADRAO, EMPRESA), await logins(l.banco, u.empresa)];
+  const [daqui, dela] = [await logins(BANCO, EMPRESA), await logins(l.banco, u.empresa)];
   assert.notDeepEqual(daqui, dela);
   // Chamadas ao mesmo tempo, cada uma no seu banco
   await Promise.all(Array.from({ length: 20 }, async (_, i) => {
@@ -1006,11 +1025,13 @@ async function bancoDoUsuario(admin: Navegador, novo: object) {
 }
 
 async function main() {
-  const [[e]]: any = await db.query('SELECT grupo_id FROM sys_empresas WHERE id = ?', [EMPRESA]);
-  assert.equal(Number(e.grupo_id), 0, 'a empresa 0 saiu do grupo 0 (demonstração): o teste não grava em grupo de cliente');
+  assert.notEqual(BANCO, BANCO_PADRAO, `o MYSQL_DATABASE do .env é o banco de testes: o teste precisa do login pelo bmsoft.login_banco`);
+  const grupo = await grupoDemonstracao();
   await limpar();
+  // O admin nasce direto no banco: entra na tabela como o cadastro de usuários faria
+  await db.query('INSERT INTO bmsoft.login_banco (login, banco) VALUES (?, ?)', ['lite.teste.admin', BANCO]);
   const [ins]: any = await db.query('INSERT INTO sys_usuarios SET ?', [
-    { grupo_id: e.grupo_id, empresa_id: EMPRESA, login: 'lite.teste.admin', nome: 'Teste Lite', senha_hash: bcrypt.hashSync(senha, 10), nivel: 'admin', ativo: 1 },
+    { grupo_id: grupo, empresa_id: EMPRESA, login: 'lite.teste.admin', nome: 'Teste Lite', senha_hash: bcrypt.hashSync(senha, 10), nivel: 'admin', ativo: 1 },
   ]);
   const admin = new Navegador();
   const comum = new Navegador();
@@ -1083,7 +1104,7 @@ async function main() {
   const [[cfg]]: any = await db.query('SELECT config_listas FROM sys_usuarios WHERE id = ?', [ins.insertId]);
   assert.deepEqual(JSON.parse(cfg.config_listas), { financ_listas: { a: 1 }, lite_listas: { usuarios: { grade: 'ambas' } } });
 
-  await cadastrosEEstoque(admin, e.grupo_id);
+  await cadastrosEEstoque(admin, grupo);
   await financeiro(admin);
   await vendas(admin);
   await compras(admin);
@@ -1094,12 +1115,12 @@ async function main() {
   console.log('Teste do Lite: tudo certo.');
 }
 
-main()
+comBanco(BANCO, main)
   .catch((e) => {
     console.error(e);
     process.exitCode = 1;
   })
   .finally(async () => {
-    await limpar().catch((e) => console.error('Limpeza dos usuários de teste:', e));
+    await comBanco(BANCO, limpar).catch((e) => console.error('Limpeza dos usuários de teste:', e));
     await db.end();
   });
