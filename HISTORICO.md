@@ -2,6 +2,12 @@
 
 Mais recente primeiro. PATCH a cada envio ao GitHub; MAJOR/MINOR só quando pedido.
 
+## 0.1.9 — 2026-12-10
+
+- Janela de espera ao emitir a nota e nas ações do DAV que falam com a SEFAZ ou a prefeitura (`ProgressoModal`, vindo do erp-vendas; animação em `app/lite.css`).
+- Cliente com vários e-mails no cadastro (separados por ; ou ,): o XML da NF-e/NFS-e leva só o primeiro (vindo do erp-vendas).
+- Modo claro/escuro: o botão NFe do DAV abre o emissor no mesmo modo do Lite (`comTema` em `lib/api.ts`).
+
 ## 0.1.8 — 2026-12-10
 
 - Pedido com item em produção (erp-producao): o item ligado a uma OP não cancelada aparece com o ícone da fábrica e o número da OP, não sai do pedido, não troca de variante e não fica com menos do que coube às ordens (vindo do erp-vendas).

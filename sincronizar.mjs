@@ -49,6 +49,7 @@ const LISTA = {
     ['server/estoque.ts', 'server/estoqueVenda.ts'],
     'app/davs/ImprimirDav.tsx',
     'app/davs/TelaDav.tsx',
+    'components/ProgressoModal.tsx',
     'app/intermediadores/page.tsx',
     'app/naturezas/page.tsx',
     'app/vendedores/page.tsx',

@@ -1,0 +1,7 @@
+/* CSS só do Lite: o globals.css é cópia do erp-financ e não se edita aqui */
+
+/* Barra de progresso sem total (ProgressoModal, do erp-vendas) */
+@keyframes progresso {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

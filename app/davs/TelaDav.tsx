@@ -7,12 +7,13 @@ import { ListaCrm } from '@/components/ListaCrm';
 import { TelaCheia, SecaoCrm, GradeCampos, Campo, INPUT_CLASS } from '@/components/FormCrm';
 import { BotaoAcao, SeparadorAcoes, Vazio } from '@/components/MenuAcoes';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { useProgresso } from '@/components/ProgressoModal';
 import { AvisoErro } from '@/components/AvisoErro';
 import { PesquisaCatalogo } from '@/components/PesquisaCatalogo';
 import { NumberField } from '@/components/NumberField';
 import { DateField } from '@/components/DateField';
 import { Toggle } from '@/components/Toggle';
-import { api, dataBr, docBr, hojeIso, moeda, numDav, qtd } from '@/lib/api';
+import { api, dataBr, docBr, hojeIso, moeda, numDav, qtd, comTema } from '@/lib/api';
 import { totais, totalItem } from '@/lib/totais';
 import { ehVenda } from '@/lib/modelo';
 import { FORMAS_PAGAMENTO, FORMAS_PROPRIO, gerarParcelas, somaParcelas, somarDias, type RegraPlano } from '@/lib/parcelas';
@@ -206,6 +207,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [ok, setOk] = useState('');
+  const { aguardar, modal: progresso } = useProgresso();
   const [confirma, setConfirma] = useState<{ titulo: string; mensagem: string; rotulo: string; perigo?: boolean; acao: () => Promise<void> } | null>(null);
   /** UF do PAF-NFC-e da filial: null = não usa (motivo opcional, orçamento excluível, venda salva sem emitir) */
   const pafUf = usePafUf();
@@ -375,7 +377,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
         const id = form.id ?? r.id;
         setForm(null);
         try {
-          avisarNota(natureza.documento, await api(`/api/vendas/${id}/emitir`, 'POST'));
+          avisarNota(natureza.documento, await aguardar(`Emitir ${DOC[natureza.documento]}`, `Aguardando a ${natureza.documento === 'nfse' ? 'prefeitura' : 'SEFAZ'}…`, () => api(`/api/vendas/${id}/emitir`, 'POST')));
         } catch (e: any) {
           setErro(`Venda ${form.numero ?? r.numero} gravada, mas a nota não saiu: ${e.message}`);
         }
@@ -399,7 +401,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
       acao: async () => {
         setConfirma(null);
         try {
-          const r = await api(url, metodo);
+          const r = await aguardar(titulo, 'Aguardando…', () => api(url, metodo));
           await carregar();
           depois?.(r);
         } catch (e: any) {
@@ -425,7 +427,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
     const aba = window.open('', '_blank');
     if (aba) aba.opener = null;
     try {
-      const { url } = await api(`/api/vendas/${form!.id}/nfe-link`);
+      const url = comTema((await api(`/api/vendas/${form!.id}/nfe-link`)).url);
       if (aba) aba.location.href = url;
       else if (!window.open(url, '_blank', 'noopener')) setAviso('O navegador bloqueou a aba do emissor de NF-e: libere as janelas pop-up deste endereço.');
     } catch (e: any) {
@@ -826,6 +828,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
           />
         )}
         {confirma && <ConfirmDialog titulo={confirma.titulo} mensagem={confirma.mensagem} confirmar={confirma.rotulo} tom={confirma.perigo ? 'perigo' : 'normal'} onConfirmar={confirma.acao} onCancelar={() => setConfirma(null)} />}
+        {progresso}
         {erro && <AvisoErro mensagem={erro} onFechar={() => setErro('')} />}
         {aviso && <AvisoErro tom="alerta" mensagem={aviso} onFechar={() => setAviso('')} />}
         {ok && <AvisoErro tom="sucesso" mensagem={ok} onFechar={() => setOk('')} />}
@@ -982,6 +985,7 @@ export default function TelaDav({ tipo }: { tipo: Tipo }) {
           )}
         </ConfirmDialog>
       )}
+      {progresso}
       {erro && <AvisoErro mensagem={erro} onFechar={() => setErro('')} />}
       {aviso && <AvisoErro tom="alerta" mensagem={aviso} onFechar={() => setAviso('')} />}
       {ok && <AvisoErro tom="sucesso" mensagem={ok} onFechar={() => setOk('')} />}
