@@ -21,6 +21,7 @@ Modelo 1 (Vite + React + Express), a partir do erp-financ.
   exceções; login fora dela abre o `MYSQL_DATABASE`. O banco vai na sessão (`bancoDaSessao`) e o pool já é o do usuário. Cache em memória por
   id leva `bancoAtual()` na chave; id mandado a outro app vai com `refBanco`. O cadastro de usuários mantém a tabela
   (`registrarLogin`). O cron dos 180 dias só vê o banco padrão.
+- Tela de login (`app/page.tsx`): "Manter Conectado" (`/api/login` recebe `manter`: cookie iron-session de 30 dias em vez de 14, `sessaoMantida` no `server/session.ts`), último usuário no campo e senha lembrada cifrada pelo servidor (`lembrete` no lugar da `senha`, AES-GCM derivado do `SESSION_SECRET`; só `lib/sessaoLembrada.ts` guarda no navegador).
 - `lib/menu.ts` é a fonte única do menu, títulos, atalhos do Painel e telas em construção (`fase`): tirar `fase` ao entregar.
 - `npm run teste -- <porta>`: ponta a ponta pela API com o servidor rodando. **Grava** no banco de testes `bmerp_999999`, empresa 9991
   (demonstração), e apaga o que criou (usuários `lite.teste.*` e as linhas deles no `bmsoft.login_banco`, cadastros `LITE TESTE%`, as vendas e o

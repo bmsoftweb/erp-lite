@@ -4,21 +4,22 @@ import { User, Lock, ArrowRight, Loader2, Eye, EyeOff, Layers, Sun, Moon, Shoppi
 import { useTheme } from '@/context/ThemeContext';
 import { AvisoErro } from '@/components/AvisoErro';
 import { Toggle } from '@/components/Toggle';
-import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { lerLembrete, salvarLembrete, limparLembrete } from '@/lib/lembrete';
+import { escolherManter, guardarLembrete, guardarLogin, lembreteDe, manterConectado, ultimoLogin } from '@/lib/sessaoLembrada';
 
 const LABEL = 'block text-[10px] font-bold uppercase tracking-widest ml-1 mb-1.5 text-stone-400 dark:text-stone-500';
 const INPUT = 'w-full bg-stone-50 dark:bg-stone-800/80 p-3 text-sm font-medium text-stone-800 dark:text-stone-100 placeholder:text-stone-400 placeholder:font-normal transition-all';
+/** O que o campo Senha mostra enquanto vale a senha lembrada (só pontinhos; a senha real não está no navegador) */
+const SENHA_LEMBRADA = '********';
 const ICONE = 'absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-400 dark:text-stone-500 pointer-events-none';
 
 export default function LoginPage() {
-  // Um lembrete salvo pré-preenche usuário e senha e já deixa a opção marcada
-  const [lembrete] = useState(() => lerLembrete());
-  const [login, setLogin] = useState(() => lembrete?.login ?? '');
-  const [password, setPassword] = useState(() => lembrete?.senha ?? '');
-  const [lembrar, setLembrar] = useState(() => Boolean(lembrete));
-  const [temDados, setTemDados] = useState(() => Boolean(lembrete));
-  const [limpando, setLimpando] = useState(false);
+  // O usuário já vem com o último que entrou neste navegador; com ele, o foco vai para a senha
+  const [login, setLogin] = useState(ultimoLogin);
+  const [comLogin] = useState(() => Boolean(ultimoLogin()));
+  // Senha lembrada (cifrada pelo servidor): o campo vem preenchido e o login manda o lembrete no lugar da senha
+  const [lembrete, setLembrete] = useState(() => lembreteDe(ultimoLogin()));
+  const [password, setPassword] = useState(() => (lembrete ? SENHA_LEMBRADA : ''));
+  const [manter, setManter] = useState(manterConectado);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -53,19 +54,28 @@ export default function LoginPage() {
       const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ login: login.trim(), senha: password }),
+        body: JSON.stringify({ login: login.trim(), ...(lembrete ? { lembrete } : { senha: password }), manter }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        // Só guarda usuário e senha depois de um login válido
-        if (lembrar) salvarLembrete(login.trim(), password);
-        else limparLembrete();
+        escolherManter(manter);
+        guardarLogin(login.trim());
+        guardarLembrete(login, data.lembrete);
+        // Oferece ao navegador guardar o usuário e a senha (o login recarrega a página logo em seguida)
+        const Cred = (window as unknown as { PasswordCredential?: new (d: { id: string; password: string }) => Credential }).PasswordCredential;
+        if (Cred && !lembrete) await navigator.credentials.store(new Cred({ id: login.trim(), password })).catch(() => undefined);
         // Recarrega a página: nada do usuário anterior (preferências de lista, nome) fica na memória
         window.location.href = '/painel';
       } else {
         setError(data.error || 'Falha ao autenticar. Verifique suas credenciais.');
+        // Senha lembrada recusada (trocada ou desta não vale mais): esquece e pede a digitada
+        if (lembrete) {
+          guardarLembrete(login, null);
+          setLembrete('');
+          setPassword('');
+        }
       }
     } catch {
       setError('Ocorreu um erro ao conectar ao servidor.');
@@ -193,12 +203,20 @@ export default function LoginPage() {
                 <User className={ICONE} />
                 <input
                   id="input-login-usuario"
+                  name="username"
                   type="text"
                   required
-                  autoFocus
+                  autoFocus={!comLogin}
                   autoComplete="username"
                   value={login}
-                  onChange={(e) => { setLogin(e.target.value); setError(''); }}
+                  onChange={(e) => {
+                    setLogin(e.target.value);
+                    setError('');
+                    // Outro usuário: a senha lembrada é só a dele
+                    const l = lembreteDe(e.target.value);
+                    setLembrete(l);
+                    setPassword(l ? SENHA_LEMBRADA : '');
+                  }}
                   onFocus={(e) => e.target.select()}
                   className={`${INPUT} pl-11`}
                   placeholder="seu usuário"
@@ -212,11 +230,20 @@ export default function LoginPage() {
                 <Lock className={ICONE} />
                 <input
                   id="input-login-senha"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
                   required
+                  autoFocus={comLogin && !lembrete}
                   autoComplete="current-password"
                   value={password}
-                  onChange={(e) => { setPassword(e.target.value); setError(''); }}
+                  onChange={(e) => {
+                    setError('');
+                    // Digitou: vale a senha digitada, não a lembrada
+                    if (lembrete) {
+                      setLembrete('');
+                      setPassword(e.target.value.replace(SENHA_LEMBRADA, ''));
+                    } else setPassword(e.target.value);
+                  }}
                   onFocus={(e) => e.target.select()}
                   className={`${INPUT} pl-11 pr-10`}
                   placeholder="••••••••"
@@ -224,6 +251,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  disabled={Boolean(lembrete)}
                   className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 cursor-pointer"
                   tabIndex={-1}
                   title={showPassword ? 'Esconder a senha' : 'Mostrar a senha'}
@@ -233,30 +261,19 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-3 py-1">
-              <Toggle
-                id="input-login-lembrar"
-                checked={lembrar}
-                onChange={setLembrar}
-                size="sm"
-                label={<span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Lembrar neste dispositivo</span>}
-                title="Já traz usuário e senha preenchidos no próximo acesso. A senha fica guardada neste navegador."
-              />
-              {temDados && (
-                <button
-                  type="button"
-                  onClick={() => setLimpando(true)}
-                  title="Apaga o usuário e a senha guardados neste navegador"
-                  className="text-xs font-bold text-stone-500 hover:text-rose-600 dark:text-stone-400 dark:hover:text-rose-400 cursor-pointer shrink-0"
-                >
-                  Limpar
-                </button>
-              )}
-            </div>
+            <Toggle
+              id="input-login-manter"
+              checked={manter}
+              onChange={setManter}
+              label="Manter Conectado"
+              title="Continua conectado ao fechar e reabrir o navegador, por até 30 dias ou até clicar em Sair. Não use em computador de outras pessoas."
+            />
 
             <button
               type="submit"
               disabled={isLoading}
+              // Usuário e senha lembrados: só falta clicar em Entrar
+              autoFocus={Boolean(lembrete)}
               className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-indigo-200 dark:shadow-none transition-all flex items-center justify-center gap-2 mt-2 group disabled:opacity-70 cursor-pointer"
             >
               {isLoading ? (
@@ -277,22 +294,6 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {limpando && (
-        <ConfirmDialog
-          titulo="Limpar os dados deste dispositivo?"
-          mensagem="Apaga o usuário e a senha guardados neste navegador. Você precisará digitar tudo de novo no próximo acesso."
-          confirmar="Limpar"
-          onConfirmar={() => {
-            limparLembrete();
-            setLogin('');
-            setPassword('');
-            setLembrar(false);
-            setTemDados(false);
-            setLimpando(false);
-          }}
-          onCancelar={() => setLimpando(false)}
-        />
-      )}
     </main>
   );
 }

@@ -6,7 +6,7 @@ import { bancoDeQuemEntra } from './banco.js';
 import { masterPool as pool } from './db.js';
 import { empresaDa, grupoDa } from './empresa.js';
 import { falha, rota } from './http.js';
-import { sessionOptions, type SessionData } from './session.js';
+import { abrirLembrete, cifrarLembrete, sessionOptions, type SessionData } from './session.js';
 
 /**
  * Login direto, sem Master: usuário do ERP (sys_usuarios), com as regras de senha do Pro (server/acessoLogin.ts).
@@ -29,12 +29,17 @@ export function createAuthRouter() {
 
   r.post('/login', bancoDeQuemEntra(pool), async (req: Request, res: Response) => {
     try {
-      const senha = typeof req.body?.senha === 'string' ? req.body.senha : '';
-      const { u, filiais } = await autenticar(String(req.body?.login ?? '').trim(), senha);
+      const login = String(req.body?.login ?? '').trim();
+      // lembrete: a senha lembrada no navegador (cifrada por aqui), no lugar da senha digitada
+      const lembrete = typeof req.body?.lembrete === 'string' ? req.body.lembrete : '';
+      const senha = lembrete ? abrirLembrete(login, lembrete) : typeof req.body?.senha === 'string' ? req.body.senha : '';
+      if (senha === null) throw new ErroAcesso(401, 'A senha lembrada não vale mais: digite a senha.');
+      const { u, filiais } = await autenticar(login, senha);
       const empresa = filiais.find((f) => Number(f.id) === Number(u.empresa_id));
       if (!empresa) throw new ErroAcesso(403, 'A empresa do seu usuário não está liberada. Fale com o administrador.');
-      await abrirSessao(req, res, u, empresa);
-      res.json({ success: true });
+      // Manter Conectado: o cookie vale 30 dias (abrirSessao, que vem do Pro)
+      await abrirSessao(req, res, u, empresa, req.body?.manter === true);
+      res.json({ success: true, lembrete: cifrarLembrete(login, senha) });
     } catch (e) {
       if (e instanceof ErroAcesso) return void res.status(e.status).json({ error: e.message });
       console.error('Login:', e);
