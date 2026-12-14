@@ -7,7 +7,7 @@ import https from 'node:https';
 import { Router, Request, Response } from 'express';
 import { getIronSession } from 'iron-session';
 import { sessionOptions, SessionData } from './session.js';
-import { getDb } from './db.js';
+import { getDb, masterPool } from './db.js';
 import { empresaDa, grupoDa } from './empresa.js';
 import { grupoUsaPaf } from './acessoErp.js';
 import { errosGrupo, gruposPadrao, TIPOS_EMPRESA, type TipoEmpresa } from '../lib/tributacao.js';
@@ -101,6 +101,9 @@ export function createTabelasFiscaisRouter() {
     try {
       const s = await sessao(req, res);
       if (!s) return;
+      // As tabelas oficiais (NCM, CEST, cClassTrib, anexos) valem para todos os grupos do banco: só o super atualiza
+      const [[u]]: any = await masterPool.query('SELECT nivel FROM sys_usuarios WHERE id = ? AND ativo = 1', [Number(s.userId)]);
+      if (u?.nivel !== 'super') return res.status(403).json({ error: 'Só o super atualiza as tabelas fiscais.' });
       const nome = req.params.nome;
       const bd = s.dbConfig?.database as string;
       const r =
